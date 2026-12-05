@@ -1,1 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meditrue Pharmaceuticals | Direct Pharmacy &amp; Hospital Order Portal</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>MEDITRUE PHARMACEUTICALS</h1>
+      <small>218, Bharat Bhawan, Shukrawar Peth, Pune • Direct Order Desk</small>
+    </div>
+  </header>
 
+  <main class="container">
+    <div class="card">
+      <h3>Pharmacy / Hospital Details</h3>
+      <label>Pharmacy / Hospital Name *</label>
+      <input type="text" id="custFirm" placeholder="e.g., Venus Hospital Pharmacy" required />
+
+      <label>Contact Person &amp; Mobile *</label>
+      <input type="tel" id="custPhone" placeholder="10-digit mobile number" required />
+
+      <label>GSTIN (Optional for Unregistered)</label>
+      <input type="text" id="custGstin" placeholder="e.g., 27AABCU9603R1ZM" style="text-transform:uppercase;" />
+
+      <label>Supply State (For CGST+SGST vs IGST) *</label>
+      <select id="custState">
+        <option value="27" selected>Maharashtra (27) — CGST + SGST</option>
+        <option value="OTHER">Outside Maharashtra — IGST</option>
+      </select>
+
+      <label>Delivery Address / Area *</label>
+      <input type="text" id="custAddress" placeholder="e.g., Dhanori / Pimpri-Chinchwad, Pune" required />
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <h3>Select Brands &amp; Quantities</h3>
+        <input type="text" id="searchCatalog" placeholder="Search brand..." style="max-width:170px; padding:6px 10px;" />
+      </div>
+      <div id="publicCatalogList" class="card-list">
+        <p class="muted">Loading Meditrue product catalog...</p>
+      </div>
+
+      <div class="summary-box">
+        <div class="summary-line"><span>Taxable Value (PTS):</span><span id="sumTaxable">₹0.00</span></div>
+        <div class="summary-line" id="rowCgst"><span>CGST:</span><span id="sumCgst">₹0.00</span></div>
+        <div class="summary-line" id="rowSgst"><span>SGST:</span><span id="sumSgst">₹0.00</span></div>
+        <div class="summary-line hidden" id="rowIgst"><span>IGST:</span><span id="sumIgst">₹0.00</span></div>
+        <div class="summary-line summary-total"><span>Estimated Net Payable:</span><span id="sumGrand">₹0.00</span></div>
+      </div>
+
+      <button id="placeOrderBtn" class="btn-primary full-width">Submit Direct Order</button>
+      <p id="orderStatusMsg" class="muted" style="margin-top:8px;"></p>
+    </div>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
