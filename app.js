@@ -3,7 +3,7 @@ import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy
+  getFirestore, collection, doc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -31,7 +31,18 @@ const db = getFirestore(app);
 const isAdminPage = Boolean(document.getElementById("authGate"));
 let catalogCache = [];
 let privateCostsCache = {};
+let customerRatesCache = {}; // Key: "normalized_firm__productId" -> { rate, date, firm, productName }
 let cartQty = {};
+let activeBillDraft = { orderId: null, items: [] };
+
+function normalizeFirmKey(firmName) {
+  return (firmName || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+}
+
+function getCustomerRateHistory(firmName, productId) {
+  const key = `${normalizeFirmKey(firmName)}__${productId}`;
+  return customerRatesCache[key] || null;
+}
 
 // ==========================================
 // CUSTOMER ORDER PORTAL (index.html)
@@ -62,7 +73,7 @@ if (!isAdminPage) {
       <div class="card product-row">
         <div>
           <strong>${p.name}</strong> <span class="badge-gst">${p.gstRate}% GST</span>
-          <div class="muted">${p.pack} • MRP ₹${Number(p.mrp).toFixed(2)} • PTS ₹${Number(p.pts).toFixed(2)}</div>
+          <div class="muted">${p.pack} • MRP ₹${Number(p.mrp).toFixed(2)} • Standard Rate ₹${Number(p.pts).toFixed(2)}</div>
         </div>
         <input type="number" min="0" class="qty-box" data-id="${p.id}" value="${cartQty[p.id] || 0}" />
       </div>
@@ -209,14 +220,31 @@ if (isAdminPage) {
     privateCostsCache = {};
     costSnap.forEach(d => { privateCostsCache[d.id] = d.data().purchaseCost; });
 
+    try {
+      const ratesSnap = await getDocs(collection(db, "customer_rates"));
+      customerRatesCache = {};
+      ratesSnap.forEach(d => { customerRatesCache[d.id] = d.data(); });
+    } catch (e) {
+      console.warn("customer_rates not readable yet—publish Firestore rule.", e);
+    }
+
     catalogCache = prodSnap.docs.map(d => ({
       id: d.id,
       ...d.data(),
       purchaseCost: privateCostsCache[d.id] ?? 0
     }));
     renderAdminProducts();
+    populateBillBrandSelect();
     await loadOrders();
     await loadInvoices();
+  }
+
+  function populateBillBrandSelect() {
+    const sel = document.getElementById("billBrandSelect");
+    if (!sel) return;
+    sel.innerHTML = catalogCache.map(p =>
+      `<option value="${p.id}">${p.name} (${p.pack}) — Std ₹${Number(p.pts).toFixed(2)}</option>`
+    ).join("");
   }
 
   function renderAdminProducts() {
@@ -233,9 +261,9 @@ if (isAdminPage) {
           <div class="product-row">
             <div>
               <strong>${p.name}</strong> (${p.pack})
-              <div class="muted">MRP: ₹${p.mrp} | PTS: ₹${p.pts} | GST: ${p.gstRate}%</div>
+              <div class="muted">MRP: ₹${p.mrp} | Std PTR/PTS: ₹${p.pts} | GST: ${p.gstRate}%</div>
               <div style="color:#0f766e; font-size:0.84rem; font-weight:600; margin-top:3px;">
-                Private Cost: ₹${Number(p.purchaseCost || 0).toFixed(2)} • Profit: ₹${margin.toFixed(2)} (${marginPct}%)
+                Private Cost: ₹${Number(p.purchaseCost || 0).toFixed(2)} • Std Profit: ₹${margin.toFixed(2)} (${marginPct}%)
               </div>
             </div>
             <div>
@@ -312,9 +340,9 @@ if (isAdminPage) {
           <div>
             <strong>${o.firm}</strong> <span class="badge-gst">${o.status}</span>
             <div class="muted">${o.phone} • ${o.address} ${o.gstin ? "• GSTIN: " + o.gstin : ""}</div>
-            <div style="font-weight:600; margin-top:4px;">Total: ₹${Number(o.grandTotal).toFixed(2)} (${o.items.length} items)</div>
+            <div style="font-weight:600; margin-top:4px;">Est. Total: ₹${Number(o.grandTotal).toFixed(2)} (${o.items.length} items)</div>
           </div>
-          <button class="btn-primary" onclick='generateInvoiceFromOrder(${JSON.stringify(o).replace(/'/g, "&#39;")})'>Generate GST Invoice</button>
+          <button class="btn-primary" onclick='openOrderInBillEditor(${JSON.stringify(o).replace(/'/g, "&#39;")})'>Set Rate &amp; Bill</button>
         </div>
       </div>
     `).join("");
@@ -322,32 +350,168 @@ if (isAdminPage) {
 
   document.getElementById("refreshOrdersBtn").addEventListener("click", loadOrders);
 
-  window.generateInvoiceFromOrder = async (order) => {
+  // Re-check customer rate history whenever you type or edit Customer Name in Bill Builder
+  document.getElementById("billFirm")?.addEventListener("input", () => {
+    const firmName = document.getElementById("billFirm").value;
+    activeBillDraft.items.forEach(item => {
+      const hist = getCustomerRateHistory(firmName, item.productId);
+      if (hist) {
+        item.customRate = Number(hist.rate);
+      }
+    });
+    renderBillItemsEditor();
+  });
+
+  window.openOrderInBillEditor = (order) => {
+    activeBillDraft = {
+      orderId: order.id || null,
+      items: order.items.map(it => {
+        const hist = getCustomerRateHistory(order.firm, it.productId);
+        return {
+          productId: it.productId,
+          name: it.name,
+          pack: it.pack,
+          hsn: it.hsn || "30049099",
+          qty: Number(it.qty),
+          mrp: Number(it.mrp),
+          stdPts: Number(it.pts),
+          customRate: hist ? Number(hist.rate) : Number(it.pts),
+          gstRate: Number(it.gstRate),
+          batch: it.batch || ""
+        };
+      })
+    };
+    document.getElementById("billFirm").value = order.firm || "";
+    document.getElementById("billPhone").value = order.phone || "";
+    document.getElementById("billGstin").value = order.gstin || "";
+    document.getElementById("billState").value = order.stateCode || "27";
+    document.getElementById("billAddress").value = order.address || "";
+    renderBillItemsEditor();
+    document.querySelector('[data-tab="tab-billing"]').click();
+  };
+
+  document.getElementById("newManualBillBtn").addEventListener("click", () => {
+    activeBillDraft = { orderId: null, items: [] };
+    document.getElementById("billFirm").value = "";
+    document.getElementById("billPhone").value = "";
+    document.getElementById("billGstin").value = "";
+    document.getElementById("billState").value = "27";
+    document.getElementById("billAddress").value = "";
+    renderBillItemsEditor();
+  });
+
+  document.getElementById("addBillItemBtn").addEventListener("click", () => {
+    const prodId = document.getElementById("billBrandSelect").value;
+    const p = catalogCache.find(x => x.id === prodId);
+    if (!p) return;
+
+    const firmName = document.getElementById("billFirm").value;
+    const hist = getCustomerRateHistory(firmName, p.id);
+
+    activeBillDraft.items.push({
+      productId: p.id, name: p.name, pack: p.pack, hsn: p.hsn || "30049099",
+      qty: 1, mrp: Number(p.mrp), stdPts: Number(p.pts),
+      customRate: hist ? Number(hist.rate) : Number(p.pts),
+      gstRate: Number(p.gstRate), batch: p.batch || ""
+    });
+    renderBillItemsEditor();
+  });
+
+  function renderBillItemsEditor() {
+    const el = document.getElementById("billItemsEditor");
+    const firmName = document.getElementById("billFirm")?.value || "";
+
+    if (!activeBillDraft.items.length) {
+      el.innerHTML = `<p class="muted">No items in bill yet. Select a brand above and tap <strong>+ Add</strong>.</p>`;
+      return;
+    }
+    el.innerHTML = activeBillDraft.items.map((item, idx) => {
+      const unitCost = Number(privateCostsCache[item.productId] || 0);
+      const unitProfit = item.customRate - unitCost;
+      const hist = getCustomerRateHistory(firmName, item.productId);
+      const historyNote = hist
+        ? `<div style="background:#fef3c7; color:#92400e; font-size:0.8rem; padding:4px 8px; border-radius:5px; margin-top:4px;">
+             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong> on ${hist.date} (Std PTR: ₹${Number(item.stdPts || item.customRate).toFixed(2)})
+           </div>`
+        : `<div class="muted" style="font-size:0.78rem; margin-top:2px;">No prior special rate history for this customer (Std PTR: ₹${Number(item.stdPts || item.customRate).toFixed(2)})</div>`;
+
+      return `
+        <div class="card" style="background:#f8fafc;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${item.name} (${item.pack})</strong>
+            <button type="button" class="btn-danger" onclick="removeBillItem(${idx})">Remove</button>
+          </div>
+          <div class="muted">MRP: ₹${item.mrp.toFixed(2)} • Your Cost: ₹${unitCost.toFixed(2)} • Profit/unit: <strong style="color:#0f766e;">₹${unitProfit.toFixed(2)}</strong></div>
+          ${historyNote}
+          <div class="form-grid" style="margin-top:6px;">
+            <div>
+              <label>Quantity</label>
+              <input type="number" min="1" value="${item.qty}" onchange="updateBillItem(${idx}, 'qty', this.value)" />
+            </div>
+            <div>
+              <label>Billing Rate for Customer (₹) *</label>
+              <input type="number" step="0.01" value="${item.customRate}" onchange="updateBillItem(${idx}, 'customRate', this.value)" />
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  window.updateBillItem = (idx, field, val) => {
+    activeBillDraft.items[idx][field] = Math.max(0, Number(val));
+    renderBillItemsEditor();
+  };
+
+  window.removeBillItem = (idx) => {
+    activeBillDraft.items.splice(idx, 1);
+    renderBillItemsEditor();
+  };
+
+  document.getElementById("finalizeInvoiceBtn").addEventListener("click", async () => {
+    const firm = document.getElementById("billFirm").value.trim();
+    const phone = document.getElementById("billPhone").value.trim();
+    const gstin = document.getElementById("billGstin").value.trim().toUpperCase();
+    const stateCode = document.getElementById("billState").value;
+    const address = document.getElementById("billAddress").value.trim();
+
+    if (!firm || !activeBillDraft.items.length) {
+      alert("Enter Customer Name and add at least one brand.");
+      return;
+    }
+
     const invNo = "MT-" + new Date().getFullYear() + "-" + Math.floor(1000 + Math.random() * 9000);
     const invDate = new Date().toLocaleDateString("en-IN");
-    const isInterstate = order.stateCode !== SELLER_PROFILE.stateCode;
+    const isInterstate = stateCode !== SELLER_PROFILE.stateCode;
 
-    let totalCost = 0;
-    const rowsHtml = order.items.map((item, idx) => {
+    let taxableTotal = 0, gstTotal = 0, totalCost = 0;
+    const rowsHtml = activeBillDraft.items.map((item, idx) => {
+      const lineTaxable = item.qty * item.customRate;
+      const lineGst = lineTaxable * (item.gstRate / 100);
       const unitCost = Number(privateCostsCache[item.productId] || 0);
+      taxableTotal += lineTaxable;
+      gstTotal += lineGst;
       totalCost += unitCost * item.qty;
+
       return `
         <tr>
           <td>${idx + 1}</td>
           <td><strong>${item.name}</strong><br><small>${item.pack} ${item.batch ? "| " + item.batch : ""}</small></td>
           <td>${item.hsn}</td>
           <td class="num">${item.qty}</td>
-          <td class="num">₹${Number(item.mrp).toFixed(2)}</td>
-          <td class="num">₹${Number(item.pts).toFixed(2)}</td>
+          <td class="num">₹${item.mrp.toFixed(2)}</td>
+          <td class="num">₹${item.customRate.toFixed(2)}</td>
           <td class="num">${item.gstRate}%</td>
-          <td class="num">₹${Number(item.taxable).toFixed(2)}</td>
+          <td class="num">₹${lineTaxable.toFixed(2)}</td>
         </tr>
       `;
     }).join("");
 
+    const grandTotal = taxableTotal + gstTotal;
+    const netProfit = taxableTotal - totalCost;
     const taxBreakdown = isInterstate
-      ? `<p><strong>IGST:</strong> ₹${Number(order.gstTotal).toFixed(2)}</p>`
-      : `<p><strong>CGST:</strong> ₹${(order.gstTotal / 2).toFixed(2)} &nbsp;|&nbsp; <strong>SGST:</strong> ₹${(order.gstTotal / 2).toFixed(2)}</p>`;
+      ? `<p><strong>IGST:</strong> ₹${gstTotal.toFixed(2)}</p>`
+      : `<p><strong>CGST:</strong> ₹${(gstTotal / 2).toFixed(2)} &nbsp;|&nbsp; <strong>SGST:</strong> ₹${(gstTotal / 2).toFixed(2)}</p>`;
 
     document.getElementById("invoicePreview").innerHTML = `
       <div class="inv-header">
@@ -362,37 +526,54 @@ if (isAdminPage) {
         </div>
       </div>
       <div style="margin-bottom:10px; font-size:0.88rem;">
-        <strong>Billed To:</strong> ${order.firm}<br>
-        <strong>Address:</strong> ${order.address} • <strong>Phone:</strong> ${order.phone}<br>
-        <strong>Buyer GSTIN:</strong> ${order.gstin || "Unregistered"}
+        <strong>Billed To:</strong> ${firm}<br>
+        <strong>Address:</strong> ${address || "Pune"} • <strong>Phone:</strong> ${phone || "-"}<br>
+        <strong>Buyer GSTIN:</strong> ${gstin || "Unregistered"}
       </div>
       <table class="inv-table">
         <thead>
-          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">PTS</th><th class="num">GST</th><th class="num">Taxable</th></tr>
+          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">GST</th><th class="num">Taxable</th></tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
       <div style="text-align:right; font-size:0.92rem;">
-        <p><strong>Taxable Amount:</strong> ₹${Number(order.taxableTotal).toFixed(2)}</p>
+        <p><strong>Taxable Amount:</strong> ₹${taxableTotal.toFixed(2)}</p>
         ${taxBreakdown}
-        <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${Number(order.grandTotal).toFixed(2)}</h3>
+        <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${grandTotal.toFixed(2)}</h3>
       </div>
     `;
 
-    const netProfit = Number(order.taxableTotal) - totalCost;
-    await addDoc(collection(db, "invoices"), {
-      invNo, invDate, firm: order.firm, gstin: order.gstin || "",
-      taxableTotal: order.taxableTotal, gstTotal: order.gstTotal,
-      grandTotal: order.grandTotal, netProfit, createdAt: serverTimestamp()
-    });
-    if (order.id) {
-      await updateDoc(doc(db, "orders", order.id), { status: "Invoiced (" + invNo + ")" });
+    // Save last billed rate per customer + product for automatic recall next time
+    for (const item of activeBillDraft.items) {
+      const rateKey = `${normalizeFirmKey(firm)}__${item.productId}`;
+      const rateRecord = {
+        firm,
+        productId: item.productId,
+        productName: item.name,
+        rate: Number(item.customRate),
+        date: invDate,
+        invNo,
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, "customer_rates", rateKey), rateRecord);
+      customerRatesCache[rateKey] = rateRecord;
     }
+
+    await addDoc(collection(db, "invoices"), {
+      invNo, invDate, firm, gstin,
+      taxableTotal, gstTotal, grandTotal, netProfit,
+      createdAt: serverTimestamp()
+    });
+
+    if (activeBillDraft.orderId) {
+      await updateDoc(doc(db, "orders", activeBillDraft.orderId), { status: "Invoiced (" + invNo + ")" });
+      activeBillDraft.orderId = null;
+    }
+
     await loadOrders();
     await loadInvoices();
-
-    document.querySelector('[data-tab="tab-billing"]').click();
-  };
+    renderBillItemsEditor();
+  });
 
   async function loadInvoices() {
     const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
@@ -407,7 +588,7 @@ if (isAdminPage) {
       return `
         <div class="card">
           <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate})
-          <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Net Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
+          <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Actual Net Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
         </div>
       `;
     }).join("");
