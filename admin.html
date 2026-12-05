@@ -1,1 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meditrue Pharmaceuticals | Owner Admin ERP</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="admin-body">
+  <div id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="brand-badge">MEDITRUE PHARMACEUTICALS</div>
+      <h2>Owner Admin &amp; GST Billing ERP</h2>
+      <p class="muted">Authorized Proprietor Access Only. Purchase costs and margins are protected behind Firebase Auth.</p>
+      <form id="loginForm">
+        <label>Admin Email</label>
+        <input type="email" id="adminEmail" placeholder="meditruepharma@gmail.com" required />
+        <label>Password</label>
+        <input type="password" id="adminPassword" placeholder="Enter password" required />
+        <button type="submit" class="btn-primary full-width">Unlock Admin ERP</button>
+        <p id="authError" class="error-text"></p>
+      </form>
+    </div>
+  </div>
 
+  <div id="adminApp" class="hidden">
+    <header class="topbar admin-topbar">
+      <div>
+        <strong>Meditrue Pharmaceuticals — ERP</strong>
+        <small id="adminUserLabel" class="block muted"></small>
+      </div>
+      <button id="logoutBtn" class="btn-outline-light">Lock / Sign Out</button>
+    </header>
+
+    <main class="container">
+      <section id="tab-orders" class="tab-panel active">
+        <div class="section-head">
+          <h3>Incoming Pharmacy &amp; Hospital Orders</h3>
+          <button id="refreshOrdersBtn" class="btn-secondary">Refresh</button>
+        </div>
+        <div id="ordersList" class="card-list"></div>
+      </section>
+
+      <section id="tab-billing" class="tab-panel">
+        <div class="section-head no-print">
+          <h3>GST Tax Invoice Desk</h3>
+          <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
+        </div>
+        <div id="invoicePreview" class="invoice-sheet">
+          <p class="muted">Select an incoming order from the <strong>Orders</strong> tab and tap <strong>Generate GST Invoice</strong>.</p>
+        </div>
+      </section>
+
+      <section id="tab-products" class="tab-panel">
+        <h3>Add / Update Brand (Private Cost Protected)</h3>
+        <form id="productForm" class="card form-grid">
+          <input type="hidden" id="editProductId" />
+          <div>
+            <label>Brand Name *</label>
+            <input type="text" id="prodName" placeholder="e.g., Novaseed M" required />
+          </div>
+          <div>
+            <label>Pack Size *</label>
+            <input type="text" id="prodPack" placeholder="e.g., 10x1x10 Tab" required />
+          </div>
+          <div>
+            <label>HSN Code *</label>
+            <input type="text" id="prodHsn" value="30049099" required />
+          </div>
+          <div>
+            <label>GST Rate (%) *</label>
+            <select id="prodGst">
+              <option value="12" selected>12% GST</option>
+              <option value="5">5% GST</option>
+              <option value="18">18% GST</option>
+            </select>
+          </div>
+          <div>
+            <label>MRP (₹) *</label>
+            <input type="number" step="0.01" id="prodMrp" placeholder="450.00" required />
+          </div>
+          <div>
+            <label>PTS / Billing Rate (₹) *</label>
+            <input type="number" step="0.01" id="prodPts" placeholder="310.00" required />
+          </div>
+          <div>
+            <label>Private Purchase Cost (₹) — Hidden from Public *</label>
+            <input type="number" step="0.01" id="prodCost" placeholder="145.00" required />
+          </div>
+          <div>
+            <label>Batch / Expiry Note</label>
+            <input type="text" id="prodBatch" placeholder="e.g., MT-26A | Exp 11/28" />
+          </div>
+          <div class="full-span">
+            <button type="submit" class="btn-primary full-width">Save Brand to Catalog</button>
+          </div>
+        </form>
+
+        <h3 style="margin-top:1.5rem;">Catalog &amp; Profit Margin Overview</h3>
+        <div id="adminProductList" class="card-list"></div>
+      </section>
+
+      <section id="tab-ledger" class="tab-panel">
+        <h3>Saved Invoices &amp; Margin Summary</h3>
+        <div id="invoicesList" class="card-list"></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav no-print">
+      <button class="nav-btn active" data-tab="tab-orders">Orders</button>
+      <button class="nav-btn" data-tab="tab-billing">Bill / GST</button>
+      <button class="nav-btn" data-tab="tab-products">Products</button>
+      <button class="nav-btn" data-tab="tab-ledger">Ledger</button>
+    </nav>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
