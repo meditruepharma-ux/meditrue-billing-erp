@@ -33,6 +33,7 @@
     </header>
 
     <main class="container">
+      <!-- Tab 1: Incoming Orders -->
       <section id="tab-orders" class="tab-panel active">
         <div class="section-head">
           <h3>Incoming Pharmacy &amp; Hospital Orders</h3>
@@ -41,16 +42,64 @@
         <div id="ordersList" class="card-list"></div>
       </section>
 
+      <!-- Tab 2: Custom Rate Editor & GST Tax Invoice Desk -->
       <section id="tab-billing" class="tab-panel">
-        <div class="section-head no-print">
-          <h3>GST Tax Invoice Desk</h3>
+        <div class="card no-print">
+          <div class="section-head">
+            <h3>Custom Rate &amp; Invoice Builder</h3>
+            <button id="newManualBillBtn" class="btn-secondary">+ New Direct Bill</button>
+          </div>
+          <p class="muted" style="margin-bottom:8px;">Edit any customer's billing rate or quantity below before generating the final GST Tax Invoice.</p>
+
+          <div class="form-grid">
+            <div>
+              <label>Customer / Pharmacy Name *</label>
+              <input type="text" id="billFirm" placeholder="e.g., Venus Hospital Pharmacy" />
+            </div>
+            <div>
+              <label>Mobile Number</label>
+              <input type="tel" id="billPhone" placeholder="10-digit mobile" />
+            </div>
+            <div>
+              <label>Customer GSTIN (Optional)</label>
+              <input type="text" id="billGstin" placeholder="e.g., 27AABCU9603R1ZM" style="text-transform:uppercase;" />
+            </div>
+            <div>
+              <label>Supply State</label>
+              <select id="billState">
+                <option value="27" selected>Maharashtra (27) — CGST + SGST</option>
+                <option value="OTHER">Outside Maharashtra — IGST</option>
+              </select>
+            </div>
+            <div class="full-span">
+              <label>Address / Area</label>
+              <input type="text" id="billAddress" placeholder="e.g., Pune / Pimpri-Chinchwad" />
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <label>Add Brand to Invoice</label>
+            <div style="display:flex; gap:8px;">
+              <select id="billBrandSelect"></select>
+              <button type="button" id="addBillItemBtn" class="btn-secondary" style="white-space:nowrap;">+ Add</button>
+            </div>
+          </div>
+
+          <div id="billItemsEditor" class="card-list" style="margin-top:12px;"></div>
+
+          <button type="button" id="finalizeInvoiceBtn" class="btn-primary full-width">Generate &amp; Save GST Invoice</button>
+        </div>
+
+        <div class="section-head no-print" style="margin-top:14px;">
+          <h3>Tax Invoice Preview</h3>
           <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
         </div>
         <div id="invoicePreview" class="invoice-sheet">
-          <p class="muted">Select an incoming order from the <strong>Orders</strong> tab and tap <strong>Generate GST Invoice</strong>.</p>
+          <p class="muted">Load an incoming order from <strong>Orders</strong> or add brands above, adjust rates if needed, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
         </div>
       </section>
 
+      <!-- Tab 3: Brand & Private Cost Manager -->
       <section id="tab-products" class="tab-panel">
         <h3>Add / Update Brand (Private Cost Protected)</h3>
         <form id="productForm" class="card form-grid">
@@ -80,7 +129,7 @@
             <input type="number" step="0.01" id="prodMrp" placeholder="450.00" required />
           </div>
           <div>
-            <label>PTS / Billing Rate (₹) *</label>
+            <label>Standard PTR / PTS Rate (₹) *</label>
             <input type="number" step="0.01" id="prodPts" placeholder="310.00" required />
           </div>
           <div>
@@ -96,12 +145,13 @@
           </div>
         </form>
 
-        <h3 style="margin-top:1.5rem;">Catalog &amp; Profit Margin Overview</h3>
+        <h3 style="margin-top:1.5rem;">Catalog &amp; Standard Margin Overview</h3>
         <div id="adminProductList" class="card-list"></div>
       </section>
 
+      <!-- Tab 4: Customer Ledger -->
       <section id="tab-ledger" class="tab-panel">
-        <h3>Saved Invoices &amp; Margin Summary</h3>
+        <h3>Saved Invoices &amp; Actual Net Profit Ledger</h3>
         <div id="invoicesList" class="card-list"></div>
       </section>
     </main>
@@ -116,4 +166,5 @@
 
   <script type="module" src="app.js"></script>
 </body>
-</html>
+              </html>
+              
