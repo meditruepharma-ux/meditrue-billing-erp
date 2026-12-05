@@ -6,14 +6,14 @@ import {
   getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// Replace with your Firebase Web App config from Firebase Console -> Project Settings
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
+  apiKey: "AIzaSyANx5rnN4Wz38oswCOC-HbQH_7UnvC0vzE",
   authDomain: "meditrue-erp.firebaseapp.com",
   projectId: "meditrue-erp",
-  storageBucket: "meditrue-erp.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  storageBucket: "meditrue-erp.firebasestorage.app",
+  messagingSenderId: "102859430763",
+  appId: "1:102859430763:web:1df31b70b926c78585ca2e",
+  measurementId: "G-77KLN58Q5Y"
 };
 
 const SELLER_PROFILE = {
@@ -194,7 +194,6 @@ if (isAdminPage) {
     }
   });
 
-  // Bottom tab switching
   document.querySelectorAll(".nav-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -205,7 +204,6 @@ if (isAdminPage) {
   });
 
   async function loadAdminData() {
-    // 1. Public Products + Private Costs (only readable when signed in)
     const prodSnap = await getDocs(collection(db, "products"));
     const costSnap = await getDocs(collection(db, "product_costs"));
     privateCostsCache = {};
