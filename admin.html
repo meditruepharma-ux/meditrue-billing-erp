@@ -11,7 +11,7 @@
     <div class="auth-card">
       <div class="brand-badge">MEDITRUE PHARMACEUTICALS</div>
       <h2>Owner Admin &amp; GST Billing ERP</h2>
-      <p class="muted">Authorized Proprietor Access Only. Purchase costs and minimum sell prices are protected behind Firebase Auth.</p>
+      <p class="muted">Authorized Proprietor Access Only. Costs, floor rates, and overheads are protected behind Firebase Auth.</p>
       <form id="loginForm">
         <label>Admin Email</label>
         <input type="email" id="adminEmail" placeholder="meditruepharma@gmail.com" required />
@@ -99,9 +99,9 @@
         </div>
       </section>
 
-      <!-- Tab 3: Brand, Private Cost & Minimum Sell Price Manager -->
+      <!-- Tab 3: Brand, Target-Margin Floor Price & Stock Velocity Manager -->
       <section id="tab-products" class="tab-panel">
-        <h3>Add / Update Brand (Cost &amp; Floor Price Protected)</h3>
+        <h3>Add / Update Brand (Target Margin &amp; Stock Protected)</h3>
         <form id="productForm" class="card form-grid">
           <input type="hidden" id="editProductId" />
           <div>
@@ -137,28 +137,43 @@
             <input type="number" step="0.01" id="prodCost" placeholder="145.00" required />
           </div>
           <div>
-            <label>Minimum Sell Price / Floor Rate (₹) — Hidden *</label>
-            <input type="number" step="0.01" id="prodMinSell" placeholder="250.00" required />
+            <label>Target True Margin % (Auto-Floor)</label>
+            <select id="prodTargetMargin">
+              <option value="">Manual Floor Price</option>
+              <option value="25">25% True Margin</option>
+              <option value="30" selected>30% True Margin</option>
+              <option value="35">35% True Margin</option>
+              <option value="40">40% True Margin</option>
+              <option value="50">50% True Margin</option>
+            </select>
+          </div>
+          <div>
+            <label>Minimum Sell Price / Floor Rate (₹) *</label>
+            <input type="number" step="0.01" id="prodMinSell" placeholder="207.14" required />
+          </div>
+          <div>
+            <label>Current Stock (Boxes / Strips)</label>
+            <input type="number" min="0" id="prodStock" placeholder="e.g., 100" value="0" />
           </div>
           <div class="full-span">
             <label>Batch / Expiry Note</label>
             <input type="text" id="prodBatch" placeholder="e.g., MT-26A | Exp 11/28" />
           </div>
           <div class="full-span">
-            <button type="submit" class="btn-primary full-width">Save Brand &amp; Cost Sheet</button>
+            <button type="submit" class="btn-primary full-width">Save Brand, Floor Price &amp; Stock</button>
           </div>
         </form>
 
-        <h3 style="margin-top:1.5rem;">Private Cost &amp; Minimum Sell Price Sheet</h3>
+        <h3 style="margin-top:1.5rem;">Private Cost, True Margin &amp; Stock Velocity Sheet</h3>
         <div class="card" style="overflow-x:auto; padding:0.75rem;">
-          <table class="inv-table" style="margin:0; font-size:0.82rem;">
+          <table class="inv-table" style="margin:0; font-size:0.8rem;">
             <thead>
               <tr>
-                <th>Brand</th>
-                <th class="num">Purchase Cost</th>
-                <th class="num">Min Sell Price</th>
+                <th>Brand &amp; Velocity</th>
+                <th class="num">Cost</th>
+                <th class="num">Min Sell</th>
                 <th class="num">Std PTR</th>
-                <th class="num">MRP</th>
+                <th class="num">Stock</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -167,9 +182,54 @@
         </div>
       </section>
 
-      <!-- Tab 4: Customer Ledger -->
+      <!-- Tab 4: Break-Even Meter, Repeat Customers & Profit Ledger -->
       <section id="tab-ledger" class="tab-panel">
-        <h3>Saved Invoices &amp; Actual Net Profit Ledger</h3>
+        <!-- Monthly Fixed Overhead & Break-Even Meter -->
+        <div class="card" style="border-left:4px solid #0f766e;">
+          <h3>Monthly Fixed Overheads &amp; Break-Even Meter</h3>
+          <p class="muted" style="margin-bottom:8px;">Enter fixed monthly expenses to see exact break-even sales target &amp; net profit after overhead.</p>
+          <div class="form-grid">
+            <div>
+              <label>Office Rent (₹/mo)</label>
+              <input type="number" step="100" id="expRent" placeholder="e.g., 12000" />
+            </div>
+            <div>
+              <label>MR / Staff Salary (₹/mo)</label>
+              <input type="number" step="100" id="expSalary" placeholder="e.g., 18000" />
+            </div>
+            <div>
+              <label>Fuel, Samples &amp; Travel (₹/mo)</label>
+              <input type="number" step="100" id="expField" placeholder="e.g., 8000" />
+            </div>
+            <div>
+              <label>Electricity, Phone &amp; Misc (₹/mo)</label>
+              <input type="number" step="100" id="expMisc" placeholder="e.g., 4000" />
+            </div>
+            <div class="full-span">
+              <button type="button" id="saveOverheadBtn" class="btn-secondary full-width">Save Monthly Overheads &amp; Recalculate Break-Even</button>
+            </div>
+          </div>
+          <div id="breakEvenSummaryBox" style="margin-top:12px; padding-top:10px; border-top:1px solid #e2e8f0;"></div>
+        </div>
+
+        <!-- Repeat Pharmacy & Average Bill Value Tracker -->
+        <h3 style="margin-top:1.25rem;">Pharmacy Repeat-Order &amp; Average Bill Tracker</h3>
+        <div class="card" style="overflow-x:auto; padding:0.75rem;">
+          <table class="inv-table" style="margin:0; font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th>Pharmacy / Hospital</th>
+                <th class="num">Orders</th>
+                <th class="num">Avg Bill</th>
+                <th class="num">Total Billed</th>
+                <th>Last Order</th>
+              </tr>
+            </thead>
+            <tbody id="customerAnalyticsBody"></tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-top:1.25rem;">Saved Invoices &amp; Gross Profit Ledger</h3>
         <div id="invoicesList" class="card-list"></div>
       </section>
     </main>
@@ -184,5 +244,5 @@
 
   <script type="module" src="app.js"></script>
 </body>
-          </html>
-              
+              </html>
+        
