@@ -30,8 +30,8 @@ const db = getFirestore(app);
 
 const isAdminPage = Boolean(document.getElementById("authGate"));
 let catalogCache = [];
-let privateCostsCache = {};
-let customerRatesCache = {}; // Key: "normalized_firm__productId" -> { rate, date, firm, productName }
+let privateCostsCache = {}; // Key: productId -> { purchaseCost, minSellPrice }
+let customerRatesCache = {};
 let cartQty = {};
 let activeBillDraft = { orderId: null, items: [] };
 
@@ -218,22 +218,28 @@ if (isAdminPage) {
     const prodSnap = await getDocs(collection(db, "products"));
     const costSnap = await getDocs(collection(db, "product_costs"));
     privateCostsCache = {};
-    costSnap.forEach(d => { privateCostsCache[d.id] = d.data().purchaseCost; });
+    costSnap.forEach(d => {
+      privateCostsCache[d.id] = {
+        purchaseCost: Number(d.data().purchaseCost || 0),
+        minSellPrice: Number(d.data().minSellPrice || 0)
+      };
+    });
 
     try {
       const ratesSnap = await getDocs(collection(db, "customer_rates"));
       customerRatesCache = {};
       ratesSnap.forEach(d => { customerRatesCache[d.id] = d.data(); });
     } catch (e) {
-      console.warn("customer_rates not readable yet—publish Firestore rule.", e);
+      console.warn("customer_rates not readable yet.", e);
     }
 
     catalogCache = prodSnap.docs.map(d => ({
       id: d.id,
       ...d.data(),
-      purchaseCost: privateCostsCache[d.id] ?? 0
+      purchaseCost: privateCostsCache[d.id]?.purchaseCost ?? 0,
+      minSellPrice: privateCostsCache[d.id]?.minSellPrice ?? 0
     }));
-    renderAdminProducts();
+    renderCostSheetTable();
     populateBillBrandSelect();
     await loadOrders();
     await loadInvoices();
@@ -247,31 +253,29 @@ if (isAdminPage) {
     ).join("");
   }
 
-  function renderAdminProducts() {
-    const el = document.getElementById("adminProductList");
+  function renderCostSheetTable() {
+    const tbody = document.getElementById("costSheetTableBody");
+    if (!tbody) return;
     if (!catalogCache.length) {
-      el.innerHTML = `<p class="muted">No brands added yet. Use the form above to add your first brand.</p>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">No brands added yet. Add your first brand above.</td></tr>`;
       return;
     }
-    el.innerHTML = catalogCache.map(p => {
-      const margin = Number(p.pts) - Number(p.purchaseCost || 0);
-      const marginPct = p.pts > 0 ? ((margin / p.pts) * 100).toFixed(1) : "0.0";
+    tbody.innerHTML = catalogCache.map(p => {
+      const cost = Number(p.purchaseCost || 0);
+      const minSell = Number(p.minSellPrice || 0);
+      const minProfit = minSell - cost;
       return `
-        <div class="card">
-          <div class="product-row">
-            <div>
-              <strong>${p.name}</strong> (${p.pack})
-              <div class="muted">MRP: ₹${p.mrp} | Std PTR/PTS: ₹${p.pts} | GST: ${p.gstRate}%</div>
-              <div style="color:#0f766e; font-size:0.84rem; font-weight:600; margin-top:3px;">
-                Private Cost: ₹${Number(p.purchaseCost || 0).toFixed(2)} • Std Profit: ₹${margin.toFixed(2)} (${marginPct}%)
-              </div>
-            </div>
-            <div>
-              <button class="btn-secondary" onclick="editBrand('${p.id}')">Edit</button>
-              <button class="btn-danger" onclick="deleteBrand('${p.id}')">Del</button>
-            </div>
-          </div>
-        </div>
+        <tr>
+          <td><strong>${p.name}</strong><br><small class="muted">${p.pack}</small></td>
+          <td class="num" style="color:#b91c1c; font-weight:600;">₹${cost.toFixed(2)}</td>
+          <td class="num" style="color:#0f766e; font-weight:700;">₹${minSell.toFixed(2)}<br><small style="font-weight:400;">(+₹${minProfit.toFixed(2)})</small></td>
+          <td class="num">₹${Number(p.pts).toFixed(2)}</td>
+          <td class="num">₹${Number(p.mrp).toFixed(2)}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn-secondary" style="padding:0.25rem 0.45rem; font-size:0.75rem;" onclick="editBrand('${p.id}')">Edit</button>
+            <button class="btn-danger" style="padding:0.25rem 0.45rem; font-size:0.75rem;" onclick="deleteBrand('${p.id}')">Del</button>
+          </td>
+        </tr>
       `;
     }).join("");
   }
@@ -292,6 +296,7 @@ if (isAdminPage) {
     };
     const privatePayload = {
       purchaseCost: Number(document.getElementById("prodCost").value),
+      minSellPrice: Number(document.getElementById("prodMinSell").value),
       updatedAt: serverTimestamp()
     };
 
@@ -314,6 +319,7 @@ if (isAdminPage) {
     document.getElementById("prodMrp").value = p.mrp;
     document.getElementById("prodPts").value = p.pts;
     document.getElementById("prodCost").value = p.purchaseCost || 0;
+    document.getElementById("prodMinSell").value = p.minSellPrice || 0;
     document.getElementById("prodBatch").value = p.batch || "";
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -350,7 +356,6 @@ if (isAdminPage) {
 
   document.getElementById("refreshOrdersBtn").addEventListener("click", loadOrders);
 
-  // Re-check customer rate history whenever you type or edit Customer Name in Bill Builder
   document.getElementById("billFirm")?.addEventListener("input", () => {
     const firmName = document.getElementById("billFirm").value;
     activeBillDraft.items.forEach(item => {
@@ -426,14 +431,23 @@ if (isAdminPage) {
       return;
     }
     el.innerHTML = activeBillDraft.items.map((item, idx) => {
-      const unitCost = Number(privateCostsCache[item.productId] || 0);
+      const costObj = privateCostsCache[item.productId] || { purchaseCost: 0, minSellPrice: 0 };
+      const unitCost = Number(costObj.purchaseCost || 0);
+      const minSell = Number(costObj.minSellPrice || 0);
       const unitProfit = item.customRate - unitCost;
+
+      const floorAlert = (minSell > 0 && item.customRate < minSell)
+        ? `<div style="background:#fee2e2; color:#991b1b; font-size:0.8rem; font-weight:600; padding:4px 8px; border-radius:5px; margin-top:4px;">
+             ⚠️ Below Minimum Sell Price (Floor: ₹${minSell.toFixed(2)})
+           </div>`
+        : "";
+
       const hist = getCustomerRateHistory(firmName, item.productId);
       const historyNote = hist
         ? `<div style="background:#fef3c7; color:#92400e; font-size:0.8rem; padding:4px 8px; border-radius:5px; margin-top:4px;">
-             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong> on ${hist.date} (Std PTR: ₹${Number(item.stdPts || item.customRate).toFixed(2)})
+             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong> on ${hist.date}
            </div>`
-        : `<div class="muted" style="font-size:0.78rem; margin-top:2px;">No prior special rate history for this customer (Std PTR: ₹${Number(item.stdPts || item.customRate).toFixed(2)})</div>`;
+        : "";
 
       return `
         <div class="card" style="background:#f8fafc;">
@@ -441,7 +455,8 @@ if (isAdminPage) {
             <strong>${item.name} (${item.pack})</strong>
             <button type="button" class="btn-danger" onclick="removeBillItem(${idx})">Remove</button>
           </div>
-          <div class="muted">MRP: ₹${item.mrp.toFixed(2)} • Your Cost: ₹${unitCost.toFixed(2)} • Profit/unit: <strong style="color:#0f766e;">₹${unitProfit.toFixed(2)}</strong></div>
+          <div class="muted">Cost: ₹${unitCost.toFixed(2)} • Min Sell: ₹${minSell.toFixed(2)} • Std PTR: ₹${Number(item.stdPts || item.customRate).toFixed(2)} • Profit/unit: <strong style="color:#0f766e;">₹${unitProfit.toFixed(2)}</strong></div>
+          ${floorAlert}
           ${historyNote}
           <div class="form-grid" style="margin-top:6px;">
             <div>
@@ -488,7 +503,7 @@ if (isAdminPage) {
     const rowsHtml = activeBillDraft.items.map((item, idx) => {
       const lineTaxable = item.qty * item.customRate;
       const lineGst = lineTaxable * (item.gstRate / 100);
-      const unitCost = Number(privateCostsCache[item.productId] || 0);
+      const unitCost = Number(privateCostsCache[item.productId]?.purchaseCost || 0);
       taxableTotal += lineTaxable;
       gstTotal += lineGst;
       totalCost += unitCost * item.qty;
@@ -543,7 +558,6 @@ if (isAdminPage) {
       </div>
     `;
 
-    // Save last billed rate per customer + product for automatic recall next time
     for (const item of activeBillDraft.items) {
       const rateKey = `${normalizeFirmKey(firm)}__${item.productId}`;
       const rateRecord = {
