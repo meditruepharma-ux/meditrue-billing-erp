@@ -11,7 +11,7 @@
     <div class="auth-card">
       <div class="brand-badge">MEDITRUE PHARMACEUTICALS</div>
       <h2>Owner Admin &amp; GST Billing ERP</h2>
-      <p class="muted">Authorized Proprietor Access Only. Purchase costs and margins are protected behind Firebase Auth.</p>
+      <p class="muted">Authorized Proprietor Access Only. Purchase costs and minimum sell prices are protected behind Firebase Auth.</p>
       <form id="loginForm">
         <label>Admin Email</label>
         <input type="email" id="adminEmail" placeholder="meditruepharma@gmail.com" required />
@@ -99,9 +99,9 @@
         </div>
       </section>
 
-      <!-- Tab 3: Brand & Private Cost Manager -->
+      <!-- Tab 3: Brand, Private Cost & Minimum Sell Price Manager -->
       <section id="tab-products" class="tab-panel">
-        <h3>Add / Update Brand (Private Cost Protected)</h3>
+        <h3>Add / Update Brand (Cost &amp; Floor Price Protected)</h3>
         <form id="productForm" class="card form-grid">
           <input type="hidden" id="editProductId" />
           <div>
@@ -133,20 +133,38 @@
             <input type="number" step="0.01" id="prodPts" placeholder="310.00" required />
           </div>
           <div>
-            <label>Private Purchase Cost (₹) — Hidden from Public *</label>
+            <label>Private Purchase Cost (₹) — Hidden *</label>
             <input type="number" step="0.01" id="prodCost" placeholder="145.00" required />
           </div>
           <div>
+            <label>Minimum Sell Price / Floor Rate (₹) — Hidden *</label>
+            <input type="number" step="0.01" id="prodMinSell" placeholder="250.00" required />
+          </div>
+          <div class="full-span">
             <label>Batch / Expiry Note</label>
             <input type="text" id="prodBatch" placeholder="e.g., MT-26A | Exp 11/28" />
           </div>
           <div class="full-span">
-            <button type="submit" class="btn-primary full-width">Save Brand to Catalog</button>
+            <button type="submit" class="btn-primary full-width">Save Brand &amp; Cost Sheet</button>
           </div>
         </form>
 
-        <h3 style="margin-top:1.5rem;">Catalog &amp; Standard Margin Overview</h3>
-        <div id="adminProductList" class="card-list"></div>
+        <h3 style="margin-top:1.5rem;">Private Cost &amp; Minimum Sell Price Sheet</h3>
+        <div class="card" style="overflow-x:auto; padding:0.75rem;">
+          <table class="inv-table" style="margin:0; font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th>Brand</th>
+                <th class="num">Purchase Cost</th>
+                <th class="num">Min Sell Price</th>
+                <th class="num">Std PTR</th>
+                <th class="num">MRP</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="costSheetTableBody"></tbody>
+          </table>
+        </div>
       </section>
 
       <!-- Tab 4: Customer Ledger -->
@@ -166,5 +184,5 @@
 
   <script type="module" src="app.js"></script>
 </body>
-              </html>
+          </html>
               
