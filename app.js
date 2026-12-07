@@ -221,7 +221,6 @@ if (isAdminPage) {
     });
   });
 
-  // Auto-calculate Floor Price from Purchase Cost & Target True Margin %: Cost / (1 - Margin%)
   function recalcFloorFromTargetMargin() {
     const cost = Number(document.getElementById("prodCost").value || 0);
     const marginPct = Number(document.getElementById("prodTargetMargin").value || 0);
@@ -274,6 +273,7 @@ if (isAdminPage) {
       ...d.data(),
       ...(privateCostsCache[d.id] || { purchaseCost: 0, minSellPrice: 0, stockQty: 0, lastSoldTs: 0 })
     }));
+    catalogCache.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     renderCostSheetTable();
     populateBillBrandSelect();
     await loadOrders();
@@ -292,7 +292,7 @@ if (isAdminPage) {
     const tbody = document.getElementById("costSheetTableBody");
     if (!tbody) return;
     if (!catalogCache.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted">No brands added yet. Add your first brand above.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">No brands added yet. Click "Upload All Meditrue Brands Now" above or add one manually.</td></tr>`;
       return;
     }
     tbody.innerHTML = catalogCache.map(p => {
@@ -313,7 +313,7 @@ if (isAdminPage) {
 
       return `
         <tr>
-          <td><strong>${p.name}</strong><br><small class="muted">${p.pack}</small><br>${velocityBadge}</td>
+          <td><strong>${p.name}</strong><br><small class="muted">${p.pack} • ${p.gstRate || 12}% GST</small><br>${velocityBadge}</td>
           <td class="num" style="color:#b91c1c; font-weight:600;">₹${cost.toFixed(2)}</td>
           <td class="num" style="color:#0f766e; font-weight:700;">₹${minSell.toFixed(2)}<br><small style="font-weight:400;">(${floorMarginPct}% margin)</small></td>
           <td class="num">₹${pts.toFixed(2)}<br><small class="muted">(${stdMarginPct}%)</small></td>
@@ -614,7 +614,6 @@ if (isAdminPage) {
       </div>
     `;
 
-    // Save customer rate history & deduct stock quantity + update lastSoldTs
     for (const item of activeBillDraft.items) {
       const rateKey = `${normalizeFirmKey(firm)}__${item.productId}`;
       const rateRecord = {
@@ -649,7 +648,6 @@ if (isAdminPage) {
     renderBillItemsEditor();
   });
 
-  // Save Monthly Fixed Overheads & Recalculate Break-Even
   document.getElementById("saveOverheadBtn")?.addEventListener("click", async () => {
     overheadSettings = {
       rent: Number(document.getElementById("expRent").value || 0),
@@ -761,4 +759,130 @@ if (isAdminPage) {
       </div>
     `).join("");
   }
+
+  // ==========================================
+  // ONE-CLICK BULK UPLOAD (86 MEDITRUE BRANDS)
+  // ==========================================
+  const MEDITRUE_CATALOG_IMPORT = [
+    { name: "ABSORON TAB", pack: "TAB", mrp: 235.00, pts: 179.05, cost: 32.00, gst: 12 },
+    { name: "ADAMFERT", pack: "STRIP", mrp: 655.00, pts: 454.24, cost: 120.00, gst: 12 },
+    { name: "ADORGEST 200 SR", pack: "STRIP", mrp: 474.00, pts: 361.14, cost: 60.00, gst: 12 },
+    { name: "ADORGEST 300 SR", pack: "STRIP", mrp: 557.00, pts: 425.00, cost: 70.00, gst: 12 },
+    { name: "ADORGEST 50AQ", pack: "AMP", mrp: 235.00, pts: 179.05, cost: 39.00, gst: 12 },
+    { name: "ADORGEST AQ25", pack: "AMP", mrp: 130.00, pts: 92.86, cost: 26.00, gst: 12 },
+    { name: "ADORGEST-DEPOT.500", pack: "INJ", mrp: 283.14, pts: 215.71, cost: 42.56, gst: 12 },
+    { name: "ADORTA INJ", pack: "INJ", mrp: 42.00, pts: 30.00, cost: 8.00, gst: 12 },
+    { name: "ADORTA MF", pack: "STRIPS", mrp: 128.00, pts: 97.52, cost: 20.00, gst: 12 },
+    { name: "ALKACHEM UTI", pack: "STRIPS", mrp: 225.00, pts: 171.43, cost: 40.00, gst: 12 },
+    { name: "AMINOABLE CAP", pack: "STP", mrp: 159.00, pts: 121.14, cost: 22.00, gst: 12 },
+    { name: "APTWEL XT", pack: "TAB", mrp: 299.00, pts: 213.57, cost: 60.00, gst: 12 },
+    { name: "ARGI 8", pack: "SACHET", mrp: 80.00, pts: 60.95, cost: 5.00, gst: 12 },
+    { name: "BETALYTE-10 TAB", pack: "TAB", mrp: 40.00, pts: 28.57, cost: 9.00, gst: 12 },
+    { name: "BETALYTE-40-SR", pack: "TAB", mrp: 113.00, pts: 86.09, cost: 20.00, gst: 12 },
+    { name: "CABERFEM", pack: "TAB", mrp: 389.00, pts: 296.38, cost: 65.00, gst: 12 },
+    { name: "CALCIMATE TAB", pack: "STPS", mrp: 131.25, pts: 100.00, cost: 16.00, gst: 12 },
+    { name: "CALOSTYLE D3 SG", pack: "STP", mrp: 131.00, pts: 99.81, cost: 12.00, gst: 12 },
+    { name: "CALOSTYLE QUICK TAB", pack: "STP", mrp: 175.00, pts: 133.33, cost: 12.00, gst: 12 },
+    { name: "CLIDE C", pack: "STPS", mrp: 106.00, pts: 80.76, cost: 16.15, gst: 12 },
+    { name: "CORONIZE", pack: "TAB", mrp: 150.00, pts: 101.69, cost: 32.00, gst: 12 },
+    { name: "CORPOGEST 400", pack: "CAP", mrp: 654.00, pts: 498.28, cost: 90.00, gst: 12 },
+    { name: "CORPOGEST DEPOT 500", pack: "INJ", mrp: 342.00, pts: 260.57, cost: 38.00, gst: 12 },
+    { name: "DOXALOOM FORTE", pack: "STP", mrp: 107.80, pts: 82.14, cost: 14.00, gst: 12 },
+    { name: "DOXALOOM TAB", pack: "STP", mrp: 74.60, pts: 56.84, cost: 9.90, gst: 12 },
+    { name: "DUBALEX N 15CR", pack: "STP", mrp: 215.00, pts: 163.81, cost: 42.00, gst: 12 },
+    { name: "DUBALEX N10 CR", pack: "CAP", mrp: 193.00, pts: 147.05, cost: 36.00, gst: 12 },
+    { name: "DYDROBLISS", pack: "TAB", mrp: 711.00, pts: 541.71, cost: 90.00, gst: 12 },
+    { name: "EZYWASH", pack: "BT", mrp: 190.00, pts: 128.81, cost: 48.00, gst: 12 },
+    { name: "FEMENTINA", pack: "BT", mrp: 268.00, pts: 182.86, cost: 45.00, gst: 12 },
+    { name: "FERTIEDGE F", pack: "STP", mrp: 436.00, pts: 332.19, cost: 94.00, gst: 12 },
+    { name: "FERTIEDGE M", pack: "STP", mrp: 364.90, pts: 278.10, cost: 79.00, gst: 12 },
+    { name: "FERTIGRA FEM", pack: "TAB", mrp: 410.00, pts: 312.38, cost: 75.00, gst: 12 },
+    { name: "FERTISURE FCM 500", pack: "BT", mrp: 3281.51, pts: 780.00, cost: 250.00, gst: 12 },
+    { name: "FERYSKOL 20", pack: "STP", mrp: 271.00, pts: 206.48, cost: 28.00, gst: 12 },
+    { name: "FIBROREG", pack: "STRIPS", mrp: 1400.00, pts: 1000.00, cost: 280.00, gst: 12 },
+    { name: "FIBROREG-M", pack: "TAB", mrp: 535.00, pts: 382.14, cost: 90.00, gst: 12 },
+    { name: "FOLIC DHA Q TAB", pack: "STPS", mrp: 240.30, pts: 183.09, cost: 68.57, gst: 12 },
+    { name: "FOSFOHUB SACHET", pack: "PC", mrp: 467.80, pts: 355.81, cost: 145.00, gst: 12 },
+    { name: "GYNAXIS 24", pack: "STRIP", mrp: 489.50, pts: 372.95, cost: 26.50, gst: 5 },
+    { name: "HB PYRO", pack: "TAB", mrp: 155.00, pts: 104.38, cost: 22.00, gst: 12 },
+    { name: "HEMOFY", pack: "TAB", mrp: 146.00, pts: 111.24, cost: 22.00, gst: 12 },
+    { name: "IGNYT SACHET", pack: "SACHET", mrp: 71.56, pts: 54.24, cost: 12.00, gst: 12 },
+    { name: "LYCONOVA CAP", pack: "CAP", mrp: 124.59, pts: 94.92, cost: 18.00, gst: 12 },
+    { name: "MISOCERV 200", pack: "TAB", mrp: 79.00, pts: 60.69, cost: 15.00, gst: 12 },
+    { name: "MISOCERV-600", pack: "INJ", mrp: 59.74, pts: 45.52, cost: 16.00, gst: 12 },
+    { name: "MUCOFERT", pack: "10 TAB", mrp: 220.69, pts: 168.13, cost: 140.12, gst: 12 },
+    { name: "MULTIBOLT E 400 CAP", pack: "STP", mrp: 152.90, pts: 116.49, cost: 21.00, gst: 12 },
+    { name: "NANOSHINE MD", pack: "TIN", mrp: 38.00, pts: 28.95, cost: 10.00, gst: 12 },
+    { name: "NANOSHINE-D3", pack: "TAB", mrp: 85.00, pts: 60.71, cost: 16.00, gst: 12 },
+    { name: "NIFTAFLY SR", pack: "TAB", mrp: 121.28, pts: 92.40, cost: 22.00, gst: 12 },
+    { name: "NORTHPLIT 5 TAB", pack: "STP", mrp: 56.50, pts: 43.05, cost: 13.00, gst: 12 },
+    { name: "NOVASEED M", pack: "TAB", mrp: 749.00, pts: 570.67, cost: 29.50, gst: 12 },
+    { name: "NVP MAC", pack: "TABLET", mrp: 113.00, pts: 86.09, cost: 20.00, gst: 12 },
+    { name: "ODYFOS", pack: "SACHET", mrp: 520.00, pts: 396.19, cost: 145.00, gst: 12 },
+    { name: "OLIGOFIX", pack: "ST", mrp: 599.00, pts: 456.39, cost: 120.00, gst: 12 },
+    { name: "OPTOGENIX PRO. POWDER", pack: "JAR", mrp: 415.00, pts: 316.19, cost: 35.00, gst: 12 },
+    { name: "OVALUSH F", pack: "CAP", mrp: 475.00, pts: 322.04, cost: 322.04, gst: 12 },
+    { name: "OVALUSH M", pack: "TAB", mrp: 275.00, pts: 196.43, cost: 55.00, gst: 12 },
+    { name: "OVATRUE Q10", pack: "TAB", mrp: 590.00, pts: 449.52, cost: 150.00, gst: 12 },
+    { name: "PEBLEGEST M 10", pack: "STP", mrp: 65.62, pts: 49.99, cost: 13.00, gst: 12 },
+    { name: "PICOEASE-MOM", pack: "BT", mrp: 195.00, pts: 148.57, cost: 33.00, gst: 12 },
+    { name: "PROGLEE MOM", pack: "TIN", mrp: 355.00, pts: 270.47, cost: 49.00, gst: 12 },
+    { name: "PROTOWAY KP", pack: "TIN", mrp: 311.43, pts: 237.29, cost: 50.00, gst: 12 },
+    { name: "PROTOWAY POWDER", pack: "TIN", mrp: 311.43, pts: 237.29, cost: 48.00, gst: 12 },
+    { name: "SAMEOVA", pack: "CAPSULE", mrp: 490.00, pts: 332.20, cost: 332.20, gst: 12 },
+    { name: "SMILLPILL 21", pack: "STP", mrp: 66.57, pts: 50.00, cost: 14.00, gst: 12 },
+    { name: "SPORCALM -LL", pack: "STRIP", mrp: 449.00, pts: 250.00, cost: 85.00, gst: 12 },
+    { name: "STRETCH FREE", pack: "TB", mrp: 450.00, pts: 305.08, cost: 90.00, gst: 12 },
+    { name: "SUPRAFOL", pack: "STRIPS", mrp: 190.00, pts: 144.76, cost: 11.00, gst: 12 },
+    { name: "SUPRAFOL PLUS", pack: "STP", mrp: 240.00, pts: 182.86, cost: 14.00, gst: 12 },
+    { name: "TERMFULL", pack: "TAB", mrp: 140.00, pts: 100.00, cost: 25.00, gst: 12 },
+    { name: "TERMFULL-QF", pack: "TAB", mrp: 156.00, pts: 118.86, cost: 32.00, gst: 12 },
+    { name: "TOLLTIC SACHET", pack: "SACHET", mrp: 19.00, pts: 13.57, cost: 6.00, gst: 12 },
+    { name: "TOLTIC CAPSULE", pack: "TAB", mrp: 139.60, pts: 106.39, cost: 21.00, gst: 12 },
+    { name: "TRAPRED SR", pack: "TAB", mrp: 194.00, pts: 147.81, cost: 55.00, gst: 12 },
+    { name: "TRUEOVA-L", pack: "STRIP", mrp: 160.00, pts: 114.28, cost: 20.00, gst: 12 },
+    { name: "VITASEE + TAB", pack: "DSK", mrp: 108.00, pts: 82.29, cost: 18.00, gst: 12 },
+    { name: "VITAXING-AMINO", pack: "TAB", mrp: 111.24, pts: 84.75, cost: 20.00, gst: 12 },
+    { name: "VYI FEM", pack: "CAP", mrp: 174.00, pts: 132.57, cost: 45.00, gst: 12 },
+    { name: "VYI FEM CC", pack: "TAB", mrp: 257.00, pts: 195.81, cost: 50.00, gst: 12 },
+    { name: "WELESTRA", pack: "28 TAB", mrp: 511.00, pts: 389.33, cost: 66.00, gst: 12 },
+    { name: "WELESTRA 20", pack: "21 TAB", mrp: 200.00, pts: 160.00, cost: 78.00, gst: 12 },
+    { name: "WELESTRA 30", pack: "21 TAB", mrp: 212.00, pts: 169.60, cost: 40.00, gst: 12 },
+    { name: "WELL PMS", pack: "TAB", mrp: 300.00, pts: 203.45, cost: 34.00, gst: 12 },
+    { name: "WELPCOD", pack: "TAB", mrp: 360.00, pts: 274.28, cost: 60.00, gst: 12 },
+    { name: "YUXA 35", pack: "TAB", mrp: 415.00, pts: 332.00, cost: 70.00, gst: 12 }
+  ];
+
+  document.getElementById("bulkUploadMeditrueBtn")?.addEventListener("click", async () => {
+    const statusEl = document.getElementById("bulkUploadStatus");
+    if (!confirm(`Upload all ${MEDITRUE_CATALOG_IMPORT.length} Meditrue brands into Firebase?`)) return;
+    statusEl.textContent = `Uploading ${MEDITRUE_CATALOG_IMPORT.length} brands... please wait...`;
+    let count = 0;
+    for (const item of MEDITRUE_CATALOG_IMPORT) {
+      const slugId = "mt_" + item.name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const autoFloor = Number((item.cost / 0.70).toFixed(2));
+      await setDoc(doc(db, "products", slugId), {
+        name: item.name,
+        pack: item.pack,
+        hsn: "30049099",
+        gstRate: item.gst || 12,
+        mrp: item.mrp,
+        pts: item.pts,
+        batch: ""
+      }, { merge: true });
+
+      await setDoc(doc(db, "product_costs", slugId), {
+        purchaseCost: item.cost,
+        minSellPrice: autoFloor,
+        targetMargin: "30",
+        stockQty: 100,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      count++;
+      statusEl.textContent = `Uploaded ${count} / ${MEDITRUE_CATALOG_IMPORT.length} brands...`;
+    }
+    statusEl.textContent = `✅ All ${count} Meditrue brands uploaded successfully!`;
+    await loadAdminData();
+  });
 }
