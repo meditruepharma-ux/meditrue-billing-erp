@@ -292,7 +292,7 @@ if (isAdminPage) {
     const tbody = document.getElementById("costSheetTableBody");
     if (!tbody) return;
     if (!catalogCache.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted">No brands added yet. Click "Upload All Meditrue Brands Now" above or add one manually.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">No brands added yet. Click "Upload All 86 Meditrue Brands Now" above or add one manually.</td></tr>`;
       return;
     }
     tbody.innerHTML = catalogCache.map(p => {
@@ -431,6 +431,7 @@ if (isAdminPage) {
           pack: it.pack,
           hsn: it.hsn || "30049099",
           qty: Number(it.qty),
+          freeQty: 0,
           mrp: Number(it.mrp),
           stdPts: Number(it.pts),
           customRate: hist ? Number(hist.rate) : Number(it.pts),
@@ -468,7 +469,7 @@ if (isAdminPage) {
 
     activeBillDraft.items.push({
       productId: p.id, name: p.name, pack: p.pack, hsn: p.hsn || "30049099",
-      qty: 1, mrp: Number(p.mrp), stdPts: Number(p.pts),
+      qty: 1, freeQty: 0, mrp: Number(p.mrp), stdPts: Number(p.pts),
       customRate: hist ? Number(hist.rate) : Number(p.pts),
       gstRate: Number(p.gstRate), batch: p.batch || ""
     });
@@ -487,19 +488,27 @@ if (isAdminPage) {
       const costObj = privateCostsCache[item.productId] || { purchaseCost: 0, minSellPrice: 0, stockQty: 0 };
       const unitCost = Number(costObj.purchaseCost || 0);
       const minSell = Number(costObj.minSellPrice || 0);
-      const unitProfit = item.customRate - unitCost;
-      const trueMarginPct = item.customRate > 0 ? ((unitProfit / item.customRate) * 100).toFixed(1) : "0.0";
+      const paidQty = Number(item.qty || 0);
+      const freeQty = Number(item.freeQty || 0);
+      const totalUnits = paidQty + freeQty;
 
-      const floorAlert = (minSell > 0 && item.customRate < minSell)
+      // Revenue is only on paidQty; cost applies to both paidQty + freeQty
+      const lineRevenue = paidQty * item.customRate;
+      const lineTotalCost = totalUnits * unitCost;
+      const lineProfit = lineRevenue - lineTotalCost;
+      const effectiveRate = totalUnits > 0 ? (lineRevenue / totalUnits) : item.customRate;
+      const trueMarginPct = lineRevenue > 0 ? ((lineProfit / lineRevenue) * 100).toFixed(1) : "0.0";
+
+      const floorAlert = (minSell > 0 && effectiveRate < minSell)
         ? `<div style="background:#fee2e2; color:#991b1b; font-size:0.8rem; font-weight:600; padding:4px 8px; border-radius:5px; margin-top:4px;">
-             ⚠️ Below Minimum Sell Price (Floor: ₹${minSell.toFixed(2)})
+             ⚠️ Effective Rate with Scheme (₹${effectiveRate.toFixed(2)}/unit) is below Minimum Sell Price (Floor: ₹${minSell.toFixed(2)})
            </div>`
         : "";
 
       const hist = getCustomerRateHistory(firmName, item.productId);
       const historyNote = hist
         ? `<div style="background:#fef3c7; color:#92400e; font-size:0.8rem; padding:4px 8px; border-radius:5px; margin-top:4px;">
-             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong> on ${hist.date}
+             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong>${hist.freeQty ? ` (+${hist.freeQty} free)` : ""} on ${hist.date}
            </div>`
         : "";
 
@@ -509,16 +518,23 @@ if (isAdminPage) {
             <strong>${item.name} (${item.pack})</strong>
             <button type="button" class="btn-danger" onclick="removeBillItem(${idx})">Remove</button>
           </div>
-          <div class="muted">Cost: ₹${unitCost.toFixed(2)} • Floor: ₹${minSell.toFixed(2)} • Stock: ${costObj.stockQty || 0} • Profit: <strong style="color:#0f766e;">₹${unitProfit.toFixed(2)} (${trueMarginPct}% margin)</strong></div>
+          <div class="muted">
+            Cost: ₹${unitCost.toFixed(2)} • Floor: ₹${minSell.toFixed(2)} • Stock: ${costObj.stockQty || 0} •
+            Line Profit (${paidQty}+${freeQty} free): <strong style="color:#0f766e;">₹${lineProfit.toFixed(2)} (${trueMarginPct}% margin)</strong>
+          </div>
           ${floorAlert}
           ${historyNote}
-          <div class="form-grid" style="margin-top:6px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:8px; margin-top:6px;">
             <div>
-              <label>Quantity</label>
-              <input type="number" min="1" value="${item.qty}" onchange="updateBillItem(${idx}, 'qty', this.value)" />
+              <label>Paid Qty *</label>
+              <input type="number" min="1" value="${paidQty}" onchange="updateBillItem(${idx}, 'qty', this.value)" />
             </div>
             <div>
-              <label>Billing Rate for Customer (₹) *</label>
+              <label>Free / Scheme Qty</label>
+              <input type="number" min="0" value="${freeQty}" onchange="updateBillItem(${idx}, 'freeQty', this.value)" />
+            </div>
+            <div>
+              <label>Billing Rate (₹) *</label>
               <input type="number" step="0.01" value="${item.customRate}" onchange="updateBillItem(${idx}, 'customRate', this.value)" />
             </div>
           </div>
@@ -557,19 +573,22 @@ if (isAdminPage) {
 
     let taxableTotal = 0, gstTotal = 0, totalCost = 0;
     const rowsHtml = activeBillDraft.items.map((item, idx) => {
-      const lineTaxable = item.qty * item.customRate;
+      const paidQty = Number(item.qty || 0);
+      const freeQty = Number(item.freeQty || 0);
+      const lineTaxable = paidQty * item.customRate;
       const lineGst = lineTaxable * (item.gstRate / 100);
       const unitCost = Number(privateCostsCache[item.productId]?.purchaseCost || 0);
       taxableTotal += lineTaxable;
       gstTotal += lineGst;
-      totalCost += unitCost * item.qty;
+      totalCost += unitCost * (paidQty + freeQty);
 
       return `
         <tr>
           <td>${idx + 1}</td>
           <td><strong>${item.name}</strong><br><small>${item.pack} ${item.batch ? "| " + item.batch : ""}</small></td>
           <td>${item.hsn}</td>
-          <td class="num">${item.qty}</td>
+          <td class="num">${paidQty}</td>
+          <td class="num">${freeQty > 0 ? freeQty : "-"}</td>
           <td class="num">₹${item.mrp.toFixed(2)}</td>
           <td class="num">₹${item.customRate.toFixed(2)}</td>
           <td class="num">${item.gstRate}%</td>
@@ -603,7 +622,7 @@ if (isAdminPage) {
       </div>
       <table class="inv-table">
         <thead>
-          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">GST</th><th class="num">Taxable</th></tr>
+          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">GST</th><th class="num">Taxable</th></tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
@@ -615,17 +634,19 @@ if (isAdminPage) {
     `;
 
     for (const item of activeBillDraft.items) {
+      const paidQty = Number(item.qty || 0);
+      const freeQty = Number(item.freeQty || 0);
       const rateKey = `${normalizeFirmKey(firm)}__${item.productId}`;
       const rateRecord = {
         firm, productId: item.productId, productName: item.name,
-        rate: Number(item.customRate), date: invDate, invNo, updatedAt: serverTimestamp()
+        rate: Number(item.customRate), freeQty, date: invDate, invNo, updatedAt: serverTimestamp()
       };
       await setDoc(doc(db, "customer_rates", rateKey), rateRecord);
       customerRatesCache[rateKey] = rateRecord;
 
       const prevCostDoc = privateCostsCache[item.productId];
       if (prevCostDoc) {
-        const newStock = Math.max(0, Number(prevCostDoc.stockQty || 0) - Number(item.qty));
+        const newStock = Math.max(0, Number(prevCostDoc.stockQty || 0) - (paidQty + freeQty));
         await updateDoc(doc(db, "product_costs", item.productId), {
           stockQty: newStock,
           lastSoldTs: Date.now()
