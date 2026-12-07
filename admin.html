@@ -32,7 +32,7 @@
       <button id="logoutBtn" class="btn-outline-light">Lock / Sign Out</button>
     </header>
 
-    <main class="container">
+    <main class="container" style="padding-bottom:95px;">
       <!-- Tab 1: Incoming Orders -->
       <section id="tab-orders" class="tab-panel active">
         <div class="section-head">
@@ -141,14 +141,17 @@
 
         <div class="section-head no-print" style="margin-top:14px;">
           <h3>Tax Invoice Preview</h3>
-          <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="shareCurrentInvoiceWaBtn" class="btn-secondary" style="background:#16a34a; color:#fff; border:none;">WhatsApp Bill</button>
+            <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
+          </div>
         </div>
         <div id="invoicePreview" class="invoice-sheet">
           <p class="muted">Select a saved party or load an order, set date/items/discounts, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
         </div>
       </section>
 
-      <!-- Tab 3: Brand, Target-Margin Floor Price & Stock Velocity Manager -->
+      <!-- Tab 3: Brand, Target-Margin Floor Price & Batch/Expiry Stock Manager -->
       <section id="tab-products" class="tab-panel">
         <div class="card" style="border-left:4px solid #0f766e; margin-bottom:1rem;">
           <h3>One-Click Bulk Brand Upload (86 Meditrue Brands — 5% GST)</h3>
@@ -157,7 +160,7 @@
           <p id="bulkUploadStatus" class="muted" style="margin-top:6px; font-weight:600;"></p>
         </div>
 
-        <h3>Add / Update Brand (Target Margin &amp; Stock Protected)</h3>
+        <h3>Add / Update Brand (Batch, Expiry, Target Margin &amp; Stock)</h3>
         <form id="productForm" class="card form-grid">
           <input type="hidden" id="editProductId" />
           <div>
@@ -211,21 +214,25 @@
             <label>Current Stock (Boxes / Strips)</label>
             <input type="number" min="0" id="prodStock" placeholder="e.g., 100" value="0" />
           </div>
-          <div class="full-span">
-            <label>Batch / Expiry Note</label>
-            <input type="text" id="prodBatch" placeholder="e.g., MT-26A | Exp 11/28" />
+          <div>
+            <label>Batch Number</label>
+            <input type="text" id="prodBatch" placeholder="e.g., MT-26A" style="text-transform:uppercase;" />
+          </div>
+          <div>
+            <label>Expiry Date (MM/YY)</label>
+            <input type="text" id="prodExpiry" placeholder="e.g., 11/28" maxlength="7" />
           </div>
           <div class="full-span">
-            <button type="submit" class="btn-primary full-width">Save Brand, Floor Price &amp; Stock</button>
+            <button type="submit" class="btn-primary full-width">Save Brand, Batch/Expiry, Floor &amp; Stock</button>
           </div>
         </form>
 
-        <h3 style="margin-top:1.5rem;">Private Cost, True Margin &amp; Stock Velocity Sheet</h3>
+        <h3 style="margin-top:1.5rem;">Private Cost, Batch/Expiry, Margin &amp; Stock Sheet</h3>
         <div class="card" style="overflow-x:auto; padding:0.75rem;">
           <table class="inv-table" style="margin:0; font-size:0.8rem;">
             <thead>
               <tr>
-                <th>Brand &amp; Velocity</th>
+                <th>Brand, Batch &amp; Expiry</th>
                 <th class="num">Cost</th>
                 <th class="num">Min Sell</th>
                 <th class="num">Std PTR</th>
@@ -238,8 +245,74 @@
         </div>
       </section>
 
-      <!-- Tab 4: Credit Ledger, Payment Receipts, Break-Even & Invoices -->
+      <!-- Tab 4: Purchase / Stock Inward (F9: Purchase) -->
+      <section id="tab-purchase" class="tab-panel">
+        <div class="card" style="border-left:4px solid #0f2942;">
+          <h3>Manufacturer Purchase / Stock Inward Entry (F9: Purchase)</h3>
+          <p class="muted" style="margin-bottom:8px;">Log factory stock received from Vatave, Stenroz, Axtrom, Vix Pharma, etc. Automatically adds stock, updates batch/expiry, and recalculates your 30% floor price.</p>
+          <form id="purchaseForm" class="form-grid">
+            <div>
+              <label>Manufacturer / Supplier Name *</label>
+              <input type="text" id="purSupplier" placeholder="e.g., Vatave Healthcare" required />
+            </div>
+            <div>
+              <label>Supplier Invoice / Challan No. *</label>
+              <input type="text" id="purInvNo" placeholder="e.g., VH/26-27/104" required />
+            </div>
+            <div>
+              <label>Purchase Date *</label>
+              <input type="date" id="purDate" required />
+            </div>
+            <div>
+              <label>Select Meditrue Brand *</label>
+              <select id="purBrandSelect" required></select>
+            </div>
+            <div>
+              <label>Batch Number *</label>
+              <input type="text" id="purBatch" placeholder="e.g., MT-26B" style="text-transform:uppercase;" required />
+            </div>
+            <div>
+              <label>Expiry Date (MM/YY) *</label>
+              <input type="text" id="purExpiry" placeholder="e.g., 10/28" maxlength="7" required />
+            </div>
+            <div>
+              <label>Billed Qty Received *</label>
+              <input type="number" min="1" id="purQty" placeholder="e.g., 200" required />
+            </div>
+            <div>
+              <label>Free / Bonus Qty Received</label>
+              <input type="number" min="0" id="purFreeQty" value="0" />
+            </div>
+            <div class="full-span">
+              <label>Net Purchase Rate per Unit (₹) *</label>
+              <input type="number" step="0.01" min="0.01" id="purRate" placeholder="e.g., 26.50" required />
+            </div>
+            <div class="full-span">
+              <button type="submit" class="btn-primary full-width">Add Stock Inward &amp; Save Purchase Entry</button>
+            </div>
+          </form>
+        </div>
+
+        <h3 style="margin-top:1.25rem;">Recent Manufacturer Purchase Entries</h3>
+        <div id="purchasesList" class="card-list"></div>
+      </section>
+
+      <!-- Tab 5: Credit Ledger, Receipts, GSTR-1 Export, Break-Even & Invoices -->
       <section id="tab-ledger" class="tab-panel">
+        <!-- GSTR-1 / Monthly CA Excel (CSV) Export -->
+        <div class="card" style="border-left:4px solid #0f2942; margin-bottom:1rem;">
+          <h3>1-Click GSTR-1 &amp; Monthly Sales Register Export (CA Ready)</h3>
+          <p class="muted" style="margin-bottom:8px;">Export B2B &amp; B2C sales with GSTIN, Taxable Value, CGST, SGST, IGST, Grand Total &amp; Net Profit to Excel/CSV.</p>
+          <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+            <div style="flex:1; min-width:150px;">
+              <label>Select Filing Month</label>
+              <input type="month" id="gstrMonthInput" />
+            </div>
+            <button type="button" id="exportGstrCsvBtn" class="btn-primary" style="white-space:nowrap;">Download GSTR-1 CSV</button>
+            <button type="button" id="exportAllInvoicesCsvBtn" class="btn-secondary" style="white-space:nowrap;">All Bills CSV</button>
+          </div>
+        </div>
+
         <!-- Record Party Payment Receipt (F5: Payment) -->
         <div class="card" style="border-left:4px solid #b91c1c;">
           <div class="section-head">
@@ -329,20 +402,23 @@
           <div id="breakEvenSummaryBox" style="margin-top:12px; padding-top:10px; border-top:1px solid #e2e8f0;"></div>
         </div>
 
-        <h3 style="margin-top:1.25rem;">Saved Invoices &amp; Gross Profit Ledger (Edit / Re-Print / Delete)</h3>
+        <h3 style="margin-top:1.25rem;">Saved Invoices &amp; Gross Profit Ledger (Edit / WhatsApp / Delete)</h3>
         <div id="invoicesList" class="card-list"></div>
       </section>
     </main>
+
+    <!-- Live Red Expiry & Low-Stock Ticker Bar (Like CARE Software) -->
+    <div id="expiryAlertTicker" class="no-print hidden" style="position:fixed; bottom:52px; left:0; right:0; background:#dc2626; color:#fff; font-size:0.78rem; font-weight:700; padding:5px 12px; z-index:90; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
 
     <nav class="bottom-nav no-print">
       <button class="nav-btn active" data-tab="tab-orders">Orders</button>
       <button class="nav-btn" data-tab="tab-billing">Bill / GST</button>
       <button class="nav-btn" data-tab="tab-products">Products</button>
+      <button class="nav-btn" data-tab="tab-purchase">Stock In</button>
       <button class="nav-btn" data-tab="tab-ledger">Ledger</button>
     </nav>
   </div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
-  </html>
-  
+</html>
