@@ -49,12 +49,20 @@
             <h3>Custom Rate &amp; Invoice Builder</h3>
             <button id="newManualBillBtn" class="btn-secondary">+ New Direct Bill</button>
           </div>
-          <p class="muted" style="margin-bottom:8px;">Edit any customer's billing rate or quantity below before generating the final GST Tax Invoice.</p>
+          <p class="muted" style="margin-bottom:8px;">Pick a saved party below to auto-fill GSTIN, phone &amp; area—or type a new party once and it saves automatically.</p>
+
+          <!-- Saved Customer / Party Quick-Select Dropdown -->
+          <div style="background:#f0fdfa; border:1px solid #99f6e4; padding:10px; border-radius:8px; margin-bottom:12px;">
+            <label style="color:#0f766e; font-weight:700;">Select Saved Customer / Party (Auto-Fill Details &amp; Rates)</label>
+            <select id="savedPartySelect" style="margin-top:4px; background:#fff;">
+              <option value="">-- New Customer / Type Below --</option>
+            </select>
+          </div>
 
           <div class="form-grid">
             <div>
               <label>Customer / Pharmacy Name *</label>
-              <input type="text" id="billFirm" placeholder="e.g., Venus Hospital Pharmacy" />
+              <input type="text" id="billFirm" placeholder="e.g., Pro Life Chemist" />
             </div>
             <div>
               <label>Mobile Number</label>
@@ -73,7 +81,7 @@
             </div>
             <div class="full-span">
               <label>Address / Area</label>
-              <input type="text" id="billAddress" placeholder="e.g., Pune / Pimpri-Chinchwad" />
+              <input type="text" id="billAddress" placeholder="e.g., Punawale / Pimpri-Chinchwad" />
             </div>
           </div>
 
@@ -95,16 +103,15 @@
           <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
         </div>
         <div id="invoicePreview" class="invoice-sheet">
-          <p class="muted">Load an incoming order from <strong>Orders</strong> or add brands above, adjust rates if needed, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
+          <p class="muted">Load an incoming order from <strong>Orders</strong> or select/enter a party above, add brands, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
         </div>
       </section>
 
       <!-- Tab 3: Brand, Target-Margin Floor Price & Stock Velocity Manager -->
       <section id="tab-products" class="tab-panel">
-        <!-- One-Click Bulk Upload Box -->
         <div class="card" style="border-left:4px solid #0f766e; margin-bottom:1rem;">
-          <h3>One-Click Bulk Brand Upload (86 Meditrue Brands)</h3>
-          <p class="muted" style="margin-bottom:8px;">Upload all 86 Meditrue brands with your exact Purchase Cost, PTR (SaleRate1), MRP, and 30% Target Margin floor price.</p>
+          <h3>One-Click Bulk Brand Upload (86 Meditrue Brands — 5% GST)</h3>
+          <p class="muted" style="margin-bottom:8px;">Upload all 86 Meditrue brands with your exact Purchase Cost, PTR (SaleRate1), MRP, 5% GST, and 30% Target Margin floor price.</p>
           <button type="button" id="bulkUploadMeditrueBtn" class="btn-primary full-width">Upload All 86 Meditrue Brands Now</button>
           <p id="bulkUploadStatus" class="muted" style="margin-top:6px; font-weight:600;"></p>
         </div>
@@ -127,8 +134,8 @@
           <div>
             <label>GST Rate (%) *</label>
             <select id="prodGst">
-              <option value="12" selected>12% GST</option>
-              <option value="5">5% GST</option>
+              <option value="5" selected>5% GST</option>
+              <option value="12">12% GST</option>
               <option value="18">18% GST</option>
             </select>
           </div>
