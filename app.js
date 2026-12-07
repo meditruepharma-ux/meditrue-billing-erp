@@ -32,11 +32,11 @@ const isAdminPage = Boolean(document.getElementById("authGate"));
 let catalogCache = [];
 let privateCostsCache = {};
 let customerRatesCache = {};
-let savedCustomersCache = {}; // firmKey -> { firm, phone, gstin, stateCode, address }
+let savedCustomersCache = {};
 let invoicesCache = [];
 let overheadSettings = { rent: 0, salary: 0, field: 0, misc: 0 };
 let cartQty = {};
-let activeBillDraft = { orderId: null, items: [] };
+let activeBillDraft = { orderId: null, editingInvoiceId: null, originalItems: [], items: [] };
 
 function normalizeFirmKey(firmName) {
   return (firmName || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -50,6 +50,31 @@ function getCustomerRateHistory(firmName, productId) {
 function daysSince(ms) {
   if (!ms) return null;
   return Math.floor((Date.now() - ms) / (1000 * 60 * 60 * 24));
+}
+
+function todayIsoDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function parseIsoDate(isoStr) {
+  if (!isoStr || !isoStr.includes("-")) {
+    const now = new Date();
+    return {
+      iso: todayIsoDate(),
+      displayDate: now.toLocaleDateString("en-IN"),
+      monthKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+      ms: now.getTime()
+    };
+  }
+  const [y, m, day] = isoStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, day, 12, 0, 0);
+  return {
+    iso: isoStr,
+    displayDate: dt.toLocaleDateString("en-IN"),
+    monthKey: `${y}-${String(m).padStart(2, "0")}`,
+    ms: dt.getTime()
+  };
 }
 
 // ==========================================
@@ -188,6 +213,12 @@ if (isAdminPage) {
   const adminApp = document.getElementById("adminApp");
   const authError = document.getElementById("authError");
 
+  // Default bill date to today
+  const billDateInput = document.getElementById("billDate");
+  if (billDateInput && !billDateInput.value) {
+    billDateInput.value = todayIsoDate();
+  }
+
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     authError.textContent = "";
@@ -257,7 +288,6 @@ if (isAdminPage) {
     document.getElementById("billState").value = c.stateCode || "27";
     document.getElementById("billAddress").value = c.address || "";
 
-    // Also update any brands already added in the draft to this customer's negotiated rates
     activeBillDraft.items.forEach(item => {
       const hist = getCustomerRateHistory(c.firm, item.productId);
       if (hist) {
@@ -266,6 +296,75 @@ if (isAdminPage) {
     });
     renderBillItemsEditor();
   });
+
+  function setEditingBanner(invNo) {
+    const banner = document.getElementById("editingInvoiceBanner");
+    const btn = document.getElementById("finalizeInvoiceBtn");
+    if (invNo) {
+      banner.textContent = `✏️ Editing Existing Invoice: ${invNo} — Change date, items, or rates and click Update below.`;
+      banner.classList.remove("hidden");
+      btn.textContent = `Update & Save Invoice (${invNo})`;
+    } else {
+      banner.classList.add("hidden");
+      btn.textContent = "Generate & Save GST Invoice";
+    }
+  }
+
+  function renderInvoicePreviewHtml(data) {
+    const isInterstate = data.stateCode !== SELLER_PROFILE.stateCode;
+    const rowsHtml = (data.items || []).map((item, idx) => {
+      const paidQty = Number(item.qty || 0);
+      const freeQty = Number(item.freeQty || 0);
+      const lineTaxable = paidQty * Number(item.customRate);
+      return `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${item.name}</strong><br><small>${item.pack} ${item.batch ? "| " + item.batch : ""}</small></td>
+          <td>${item.hsn || "30049099"}</td>
+          <td class="num">${paidQty}</td>
+          <td class="num">${freeQty > 0 ? freeQty : "-"}</td>
+          <td class="num">₹${Number(item.mrp).toFixed(2)}</td>
+          <td class="num">₹${Number(item.customRate).toFixed(2)}</td>
+          <td class="num">${item.gstRate}%</td>
+          <td class="num">₹${lineTaxable.toFixed(2)}</td>
+        </tr>
+      `;
+    }).join("");
+
+    const taxBreakdown = isInterstate
+      ? `<p><strong>IGST:</strong> ₹${Number(data.gstTotal).toFixed(2)}</p>`
+      : `<p><strong>CGST:</strong> ₹${(Number(data.gstTotal) / 2).toFixed(2)} &nbsp;|&nbsp; <strong>SGST:</strong> ₹${(Number(data.gstTotal) / 2).toFixed(2)}</p>`;
+
+    document.getElementById("invoicePreview").innerHTML = `
+      <div class="inv-header">
+        <div>
+          <h2>${SELLER_PROFILE.name}</h2>
+          <p class="muted">${SELLER_PROFILE.address}</p>
+          <p style="font-size:0.82rem;"><strong>GSTIN:</strong> ${SELLER_PROFILE.gstin} &nbsp;|&nbsp; <strong>DL No:</strong> ${SELLER_PROFILE.dlNo}</p>
+        </div>
+        <div style="text-align:right;">
+          <h3>TAX INVOICE</h3>
+          <p style="font-size:0.85rem;"><strong>Invoice No:</strong> ${data.invNo}<br><strong>Date:</strong> ${data.invDate}</p>
+        </div>
+      </div>
+      <div style="margin-bottom:10px; font-size:0.88rem;">
+        <strong>Billed To:</strong> ${data.firm}<br>
+        <strong>Address:</strong> ${data.address || "Pune"} • <strong>Phone:</strong> ${data.phone || "-"}<br>
+        <strong>Buyer GSTIN:</strong> ${data.gstin || "Unregistered"}
+      </div>
+      <table class="inv-table">
+        <thead>
+          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">GST</th><th class="num">Taxable</th></tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div style="text-align:right; font-size:0.92rem;">
+        <p><strong>Taxable Amount:</strong> ₹${Number(data.taxableTotal).toFixed(2)}</p>
+        ${taxBreakdown}
+        <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${Number(data.grandTotal).toFixed(2)}</h3>
+      </div>
+    `;
+  }
 
   async function loadAdminData() {
     const prodSnap = await getDocs(collection(db, "products"));
@@ -295,7 +394,7 @@ if (isAdminPage) {
       const custSnap = await getDocs(collection(db, "customers"));
       custSnap.forEach(d => { savedCustomersCache[d.id] = d.data(); });
     } catch (e) {
-      console.warn("customers collection not readable yet—publish Firestore rule.", e);
+      console.warn("customers collection not readable yet.", e);
     }
 
     try {
@@ -476,6 +575,8 @@ if (isAdminPage) {
   window.openOrderInBillEditor = (order) => {
     activeBillDraft = {
       orderId: order.id || null,
+      editingInvoiceId: null,
+      originalItems: [],
       items: order.items.map(it => {
         const hist = getCustomerRateHistory(order.firm, it.productId);
         return {
@@ -493,6 +594,9 @@ if (isAdminPage) {
         };
       })
     };
+    setEditingBanner(null);
+    document.getElementById("billDate").value = todayIsoDate();
+    document.getElementById("billInvNo").value = "";
     document.getElementById("savedPartySelect").value = normalizeFirmKey(order.firm);
     document.getElementById("billFirm").value = order.firm || "";
     document.getElementById("billPhone").value = order.phone || "";
@@ -503,8 +607,74 @@ if (isAdminPage) {
     document.querySelector('[data-tab="tab-billing"]').click();
   };
 
+  window.editExistingInvoice = (invId) => {
+    const inv = invoicesCache.find(x => x.id === invId);
+    if (!inv) return;
+
+    const clonedItems = (inv.items || []).map(it => ({
+      productId: it.productId,
+      name: it.name,
+      pack: it.pack,
+      hsn: it.hsn || "30049099",
+      qty: Number(it.qty || 1),
+      freeQty: Number(it.freeQty || 0),
+      mrp: Number(it.mrp || 0),
+      stdPts: Number(it.stdPts || it.customRate || 0),
+      customRate: Number(it.customRate || 0),
+      gstRate: Number(it.gstRate || 5),
+      batch: it.batch || ""
+    }));
+
+    activeBillDraft = {
+      orderId: null,
+      editingInvoiceId: inv.id,
+      originalItems: JSON.parse(JSON.stringify(clonedItems)),
+      items: clonedItems
+    };
+
+    setEditingBanner(inv.invNo);
+    document.getElementById("billDate").value = inv.isoDate || todayIsoDate();
+    document.getElementById("billInvNo").value = inv.invNo || "";
+    document.getElementById("savedPartySelect").value = normalizeFirmKey(inv.firm);
+    document.getElementById("billFirm").value = inv.firm || "";
+    document.getElementById("billPhone").value = inv.phone || "";
+    document.getElementById("billGstin").value = inv.gstin || "";
+    document.getElementById("billState").value = inv.stateCode || "27";
+    document.getElementById("billAddress").value = inv.address || "";
+
+    renderBillItemsEditor();
+    if (inv.items && inv.items.length) {
+      renderInvoicePreviewHtml(inv);
+    }
+    document.querySelector('[data-tab="tab-billing"]').click();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  window.deleteExistingInvoice = async (invId) => {
+    const inv = invoicesCache.find(x => x.id === invId);
+    if (!inv) return;
+    if (!confirm(`Delete Invoice ${inv.invNo} (${inv.firm}) and restore its stock?`)) return;
+
+    // Restore stock that was deducted by this invoice
+    for (const oldItem of (inv.items || [])) {
+      const prevCostDoc = privateCostsCache[oldItem.productId];
+      if (prevCostDoc) {
+        const restoreQty = Number(oldItem.qty || 0) + Number(oldItem.freeQty || 0);
+        await updateDoc(doc(db, "product_costs", oldItem.productId), {
+          stockQty: Number(prevCostDoc.stockQty || 0) + restoreQty
+        });
+      }
+    }
+
+    await deleteDoc(doc(db, "invoices", invId));
+    await loadAdminData();
+  };
+
   document.getElementById("newManualBillBtn").addEventListener("click", () => {
-    activeBillDraft = { orderId: null, items: [] };
+    activeBillDraft = { orderId: null, editingInvoiceId: null, originalItems: [], items: [] };
+    setEditingBanner(null);
+    document.getElementById("billDate").value = todayIsoDate();
+    document.getElementById("billInvNo").value = "";
     document.getElementById("savedPartySelect").value = "";
     document.getElementById("billFirm").value = "";
     document.getElementById("billPhone").value = "";
@@ -613,20 +783,20 @@ if (isAdminPage) {
     const gstin = document.getElementById("billGstin").value.trim().toUpperCase();
     const stateCode = document.getElementById("billState").value;
     const address = document.getElementById("billAddress").value.trim();
+    const chosenDate = parseIsoDate(document.getElementById("billDate").value);
+    const customInvNo = document.getElementById("billInvNo").value.trim().toUpperCase();
 
     if (!firm || !activeBillDraft.items.length) {
       alert("Enter Customer Name and add at least one brand.");
       return;
     }
 
-    const now = new Date();
-    const invNo = "MT-" + now.getFullYear() + "-" + Math.floor(1000 + Math.random() * 9000);
-    const invDate = now.toLocaleDateString("en-IN");
-    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const isInterstate = stateCode !== SELLER_PROFILE.stateCode;
+    const invNo = customInvNo || ("MT-" + chosenDate.iso.slice(0, 4) + "-" + Math.floor(1000 + Math.random() * 9000));
+    const invDate = chosenDate.displayDate;
+    const monthKey = chosenDate.monthKey;
 
     let taxableTotal = 0, gstTotal = 0, totalCost = 0;
-    const rowsHtml = activeBillDraft.items.map((item, idx) => {
+    const storedItems = activeBillDraft.items.map(item => {
       const paidQty = Number(item.qty || 0);
       const freeQty = Number(item.freeQty || 0);
       const lineTaxable = paidQty * item.customRate;
@@ -636,58 +806,45 @@ if (isAdminPage) {
       gstTotal += lineGst;
       totalCost += unitCost * (paidQty + freeQty);
 
-      return `
-        <tr>
-          <td>${idx + 1}</td>
-          <td><strong>${item.name}</strong><br><small>${item.pack} ${item.batch ? "| " + item.batch : ""}</small></td>
-          <td>${item.hsn}</td>
-          <td class="num">${paidQty}</td>
-          <td class="num">${freeQty > 0 ? freeQty : "-"}</td>
-          <td class="num">₹${item.mrp.toFixed(2)}</td>
-          <td class="num">₹${item.customRate.toFixed(2)}</td>
-          <td class="num">${item.gstRate}%</td>
-          <td class="num">₹${lineTaxable.toFixed(2)}</td>
-        </tr>
-      `;
-    }).join("");
+      return {
+        productId: item.productId,
+        name: item.name,
+        pack: item.pack,
+        hsn: item.hsn || "30049099",
+        qty: paidQty,
+        freeQty,
+        mrp: Number(item.mrp),
+        stdPts: Number(item.stdPts || item.customRate),
+        customRate: Number(item.customRate),
+        gstRate: Number(item.gstRate),
+        batch: item.batch || ""
+      };
+    });
 
     const grandTotal = taxableTotal + gstTotal;
     const netProfit = taxableTotal - totalCost;
-    const taxBreakdown = isInterstate
-      ? `<p><strong>IGST:</strong> ₹${gstTotal.toFixed(2)}</p>`
-      : `<p><strong>CGST:</strong> ₹${(gstTotal / 2).toFixed(2)} &nbsp;|&nbsp; <strong>SGST:</strong> ₹${(gstTotal / 2).toFixed(2)}</p>`;
 
-    document.getElementById("invoicePreview").innerHTML = `
-      <div class="inv-header">
-        <div>
-          <h2>${SELLER_PROFILE.name}</h2>
-          <p class="muted">${SELLER_PROFILE.address}</p>
-          <p style="font-size:0.82rem;"><strong>GSTIN:</strong> ${SELLER_PROFILE.gstin} &nbsp;|&nbsp; <strong>DL No:</strong> ${SELLER_PROFILE.dlNo}</p>
-        </div>
-        <div style="text-align:right;">
-          <h3>TAX INVOICE</h3>
-          <p style="font-size:0.85rem;"><strong>Invoice No:</strong> ${invNo}<br><strong>Date:</strong> ${invDate}</p>
-        </div>
-      </div>
-      <div style="margin-bottom:10px; font-size:0.88rem;">
-        <strong>Billed To:</strong> ${firm}<br>
-        <strong>Address:</strong> ${address || "Pune"} • <strong>Phone:</strong> ${phone || "-"}<br>
-        <strong>Buyer GSTIN:</strong> ${gstin || "Unregistered"}
-      </div>
-      <table class="inv-table">
-        <thead>
-          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">GST</th><th class="num">Taxable</th></tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-      <div style="text-align:right; font-size:0.92rem;">
-        <p><strong>Taxable Amount:</strong> ₹${taxableTotal.toFixed(2)}</p>
-        ${taxBreakdown}
-        <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${grandTotal.toFixed(2)}</h3>
-      </div>
-    `;
+    const invoicePayload = {
+      invNo,
+      invDate,
+      isoDate: chosenDate.iso,
+      monthKey,
+      createdMs: chosenDate.ms,
+      firm,
+      phone,
+      address,
+      stateCode,
+      gstin,
+      items: storedItems,
+      taxableTotal,
+      gstTotal,
+      grandTotal,
+      netProfit
+    };
 
-    // Save/Update Party Directory record in Firebase so it appears in dropdown forever
+    renderInvoicePreviewHtml(invoicePayload);
+
+    // Save/Update Party Directory
     const firmKey = normalizeFirmKey(firm);
     const partyProfile = {
       firm, phone, gstin, stateCode, address,
@@ -696,39 +853,59 @@ if (isAdminPage) {
     await setDoc(doc(db, "customers", firmKey), partyProfile, { merge: true });
     savedCustomersCache[firmKey] = partyProfile;
 
-    for (const item of activeBillDraft.items) {
-      const paidQty = Number(item.qty || 0);
-      const freeQty = Number(item.freeQty || 0);
+    // If editing an existing invoice, restore its old stock before deducting updated quantities
+    const workingStocks = {};
+    Object.keys(privateCostsCache).forEach(pid => {
+      workingStocks[pid] = Number(privateCostsCache[pid].stockQty || 0);
+    });
+    if (activeBillDraft.editingInvoiceId && activeBillDraft.originalItems.length) {
+      for (const oldItem of activeBillDraft.originalItems) {
+        if (workingStocks[oldItem.productId] !== undefined) {
+          workingStocks[oldItem.productId] += (Number(oldItem.qty || 0) + Number(oldItem.freeQty || 0));
+        }
+      }
+    }
+
+    for (const item of storedItems) {
       const rateKey = `${firmKey}__${item.productId}`;
       const rateRecord = {
         firm, productId: item.productId, productName: item.name,
-        rate: Number(item.customRate), freeQty, date: invDate, invNo, updatedAt: serverTimestamp()
+        rate: item.customRate, freeQty: item.freeQty, date: invDate, invNo, updatedAt: serverTimestamp()
       };
       await setDoc(doc(db, "customer_rates", rateKey), rateRecord);
       customerRatesCache[rateKey] = rateRecord;
 
-      const prevCostDoc = privateCostsCache[item.productId];
-      if (prevCostDoc) {
-        const newStock = Math.max(0, Number(prevCostDoc.stockQty || 0) - (paidQty + freeQty));
+      if (workingStocks[item.productId] !== undefined) {
+        const newStock = Math.max(0, workingStocks[item.productId] - (item.qty + item.freeQty));
+        workingStocks[item.productId] = newStock;
         await updateDoc(doc(db, "product_costs", item.productId), {
           stockQty: newStock,
-          lastSoldTs: Date.now()
+          lastSoldTs: chosenDate.ms
         });
       }
     }
 
-    await addDoc(collection(db, "invoices"), {
-      invNo, invDate, monthKey, createdMs: Date.now(),
-      firm, phone, address, stateCode, gstin,
-      taxableTotal, gstTotal, grandTotal, netProfit,
-      createdAt: serverTimestamp()
-    });
+    if (activeBillDraft.editingInvoiceId) {
+      await setDoc(doc(db, "invoices", activeBillDraft.editingInvoiceId), {
+        ...invoicePayload,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      activeBillDraft.editingInvoiceId = null;
+      activeBillDraft.originalItems = [];
+      setEditingBanner(null);
+    } else {
+      await addDoc(collection(db, "invoices"), {
+        ...invoicePayload,
+        createdAt: serverTimestamp()
+      });
+    }
 
     if (activeBillDraft.orderId) {
       await updateDoc(doc(db, "orders", activeBillDraft.orderId), { status: "Invoiced (" + invNo + ")" });
       activeBillDraft.orderId = null;
     }
 
+    document.getElementById("billInvNo").value = invNo;
     await loadAdminData();
     document.getElementById("savedPartySelect").value = firmKey;
     renderBillItemsEditor();
@@ -832,7 +1009,6 @@ if (isAdminPage) {
     const snap = await getDocs(q);
     invoicesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // Backfill savedCustomersCache from existing invoices so Pro Life Chemist appears immediately
     invoicesCache.forEach(inv => {
       const k = normalizeFirmKey(inv.firm);
       if (k && !savedCustomersCache[k]) {
@@ -851,9 +1027,15 @@ if (isAdminPage) {
       return;
     }
     el.innerHTML = invoicesCache.map(inv => `
-      <div class="card">
-        <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate})
-        <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Gross Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate})
+          <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Gross Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn-secondary" style="padding:0.35rem 0.65rem; font-size:0.8rem;" onclick="editExistingInvoice('${inv.id}')">Edit / Re-Print</button>
+          <button type="button" class="btn-danger" style="padding:0.35rem 0.65rem; font-size:0.8rem;" onclick="deleteExistingInvoice('${inv.id}')">Delete</button>
+        </div>
       </div>
     `).join("");
   }
