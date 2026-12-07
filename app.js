@@ -38,7 +38,9 @@ let customerRatesCache = {};
 let savedCustomersCache = {};
 let invoicesCache = [];
 let receiptsCache = [];
+let purchasesCache = [];
 let partyLedgerMap = {};
+let lastPreviewInvoice = null;
 let overheadSettings = { rent: 0, salary: 0, field: 0, misc: 0 };
 let cartQty = {};
 let activeBillDraft = { orderId: null, editingInvoiceId: null, originalItems: [], items: [] };
@@ -80,6 +82,40 @@ function parseIsoDate(isoStr) {
     monthKey: `${y}-${String(m).padStart(2, "0")}`,
     ms: dt.getTime()
   };
+}
+
+// Parse MM/YY or MM/YYYY expiry string into days remaining until end of expiry month
+function getExpiryDaysLeft(expStr) {
+  if (!expStr) return null;
+  const parts = expStr.trim().split(/[\/\-]/);
+  if (parts.length !== 2) return null;
+  const month = parseInt(parts[0], 10);
+  let year = parseInt(parts[1], 10);
+  if (isNaN(month) || isNaN(year) || month < 1 || month > 12) return null;
+  if (year < 100) year += 2000;
+  const expEnd = new Date(year, month, 0, 23, 59, 59); // Last day of expiry month
+  return Math.floor((expEnd.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+}
+
+function buildInvoiceWhatsAppUrl(inv) {
+  const cleanPhone = (inv.phone || "").replace(/\D/g, "");
+  const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
+  const lines = (inv.items || []).map(it =>
+    `• ${it.name}: ${it.qty}${it.freeQty ? `+${it.freeQty} free` : ""} x ₹${Number(it.customRate).toFixed(2)}`
+  ).join("\n");
+
+  const msg = encodeURIComponent(
+    `*MEDITRUE PHARMACEUTICALS, PUNE*\n` +
+    `GST Tax Invoice: *${inv.invNo}* (${inv.invDate})\n` +
+    `Party: *${inv.firm}*\n\n` +
+    `${lines}\n\n` +
+    `Taxable: ₹${Number(inv.taxableTotal).toFixed(2)}\n` +
+    `GST: ₹${Number(inv.gstTotal).toFixed(2)}\n` +
+    `*Grand Total: ₹${Number(inv.grandTotal).toFixed(2)}*\n\n` +
+    `Pay via UPI / GPay: *${SELLER_PROFILE.upiId}*\n` +
+    `Thank you for your business!`
+  );
+  return waPhone ? `https://wa.me/${waPhone}?text=${msg}` : `https://wa.me/?text=${msg}`;
 }
 
 // ==========================================
@@ -181,7 +217,7 @@ if (!isAdminPage) {
         items.push({
           productId: p.id, name: p.name, pack: p.pack, hsn: p.hsn || "30049099",
           qty: q, mrp: Number(p.mrp), pts: Number(p.pts), gstRate,
-          batch: p.batch || "", taxable: lineTaxable, gstAmount: lineGst
+          batch: p.batch || "", expiry: p.expiry || "", taxable: lineTaxable, gstAmount: lineGst
         });
       }
     });
@@ -218,13 +254,18 @@ if (isAdminPage) {
   const adminApp = document.getElementById("adminApp");
   const authError = document.getElementById("authError");
 
-  const billDateInput = document.getElementById("billDate");
-  if (billDateInput && !billDateInput.value) {
-    billDateInput.value = todayIsoDate();
+  const todayStr = todayIsoDate();
+  if (document.getElementById("billDate") && !document.getElementById("billDate").value) {
+    document.getElementById("billDate").value = todayStr;
   }
-  const rcptDateInput = document.getElementById("rcptDate");
-  if (rcptDateInput && !rcptDateInput.value) {
-    rcptDateInput.value = todayIsoDate();
+  if (document.getElementById("rcptDate") && !document.getElementById("rcptDate").value) {
+    document.getElementById("rcptDate").value = todayStr;
+  }
+  if (document.getElementById("purDate") && !document.getElementById("purDate").value) {
+    document.getElementById("purDate").value = todayStr;
+  }
+  if (document.getElementById("gstrMonthInput") && !document.getElementById("gstrMonthInput").value) {
+    document.getElementById("gstrMonthInput").value = todayStr.slice(0, 7);
   }
 
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
@@ -272,6 +313,31 @@ if (isAdminPage) {
   }
   document.getElementById("prodCost")?.addEventListener("input", recalcFloorFromTargetMargin);
   document.getElementById("prodTargetMargin")?.addEventListener("change", recalcFloorFromTargetMargin);
+
+  function renderExpiryTicker() {
+    const tickerEl = document.getElementById("expiryAlertTicker");
+    if (!tickerEl) return;
+    const alerts = [];
+    catalogCache.forEach(p => {
+      const stock = Number(p.stockQty || 0);
+      if (stock <= 0 || !p.expiry) return;
+      const daysLeft = getExpiryDaysLeft(p.expiry);
+      if (daysLeft === null) return;
+      if (daysLeft < 0) {
+        alerts.push(`🚨 EXPIRED: ${p.name} [Batch ${p.batch || "-"}] Exp ${p.expiry} (Stock: ${stock})`);
+      } else if (daysLeft <= 90) {
+        alerts.push(`⚠️ NEAR EXPIRY (${daysLeft}d): ${p.name} [Batch ${p.batch || "-"}] Exp ${p.expiry} (Stock: ${stock})`);
+      }
+    });
+
+    if (!alerts.length) {
+      tickerEl.classList.add("hidden");
+      tickerEl.textContent = "";
+      return;
+    }
+    tickerEl.classList.remove("hidden");
+    tickerEl.textContent = alerts.join("   |   ");
+  }
 
   function computePartyLedgers() {
     partyLedgerMap = {};
@@ -414,7 +480,16 @@ if (isAdminPage) {
     }
   }
 
+  document.getElementById("shareCurrentInvoiceWaBtn")?.addEventListener("click", () => {
+    if (!lastPreviewInvoice) {
+      alert("Generate or open an invoice first so it can be shared on WhatsApp.");
+      return;
+    }
+    window.open(buildInvoiceWhatsAppUrl(lastPreviewInvoice), "_blank");
+  });
+
   function renderInvoicePreviewHtml(data) {
+    lastPreviewInvoice = data;
     const isInterstate = data.stateCode !== SELLER_PROFILE.stateCode;
     const rowsHtml = (data.items || []).map((item, idx) => {
       const paidQty = Number(item.qty || 0);
@@ -425,7 +500,9 @@ if (isAdminPage) {
       return `
         <tr>
           <td>${idx + 1}</td>
-          <td><strong>${item.name}</strong><br><small>${item.pack} ${item.batch ? "| " + item.batch : ""}</small></td>
+          <td><strong>${item.name}</strong><br><small>${item.pack}</small></td>
+          <td>${item.batch || "-"}</td>
+          <td>${item.expiry || "-"}</td>
           <td>${item.hsn || "30049099"}</td>
           <td class="num">${paidQty}</td>
           <td class="num">${freeQty > 0 ? freeQty : "-"}</td>
@@ -459,11 +536,11 @@ if (isAdminPage) {
     const paidNow = Number(data.paidNow || 0);
     const closingBal = Number((prevBal + Number(data.grandTotal) - paidNow).toFixed(2));
     const ledgerSummaryBox = `
-      <div style="margin-top:8px; padding:6px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:0.8rem; text-align:right;">
+      <div style="margin-top:8px; padding:6px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem; text-align:right;">
         <span>Prev. Balance: <strong>₹${prevBal.toFixed(2)} Dr</strong></span> &nbsp;|&nbsp;
         <span>Bill: <strong>₹${Number(data.grandTotal).toFixed(2)}</strong></span> &nbsp;|&nbsp;
         <span>Paid: <strong style="color:#0f766e;">₹${paidNow.toFixed(2)}</strong></span><br>
-        <span style="color:#991b1b; font-size:0.86rem;"><strong>Net Party Balance: ₹${closingBal.toFixed(2)} ${closingBal >= 0 ? "Dr" : "Cr"}</strong></span>
+        <span style="color:#991b1b; font-size:0.84rem;"><strong>Net Party Balance: ₹${closingBal.toFixed(2)} ${closingBal >= 0 ? "Dr" : "Cr"}</strong></span>
       </div>
     `;
 
@@ -489,9 +566,9 @@ if (isAdminPage) {
         <strong>Address:</strong> ${data.address || "Pune"} • <strong>Phone:</strong> ${data.phone || "-"}<br>
         <strong>Buyer GSTIN:</strong> ${data.gstin || "Unregistered"}
       </div>
-      <table class="inv-table">
+      <table class="inv-table" style="font-size:0.78rem;">
         <thead>
-          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Disc%</th><th class="num">GST</th><th class="num">Taxable</th></tr>
+          <tr><th>#</th><th>Product</th><th>Batch</th><th>Exp</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Disc%</th><th class="num">GST</th><th class="num">Taxable</th></tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
@@ -556,6 +633,14 @@ if (isAdminPage) {
       console.warn("receipts collection not readable yet.", e);
     }
 
+    purchasesCache = [];
+    try {
+      const purSnap = await getDocs(query(collection(db, "purchases"), orderBy("createdAt", "desc")));
+      purchasesCache = purSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.warn("purchases collection not readable yet.", e);
+    }
+
     try {
       const ohSnap = await getDoc(doc(db, "settings", "overheads"));
       if (ohSnap.exists()) {
@@ -577,21 +662,29 @@ if (isAdminPage) {
     catalogCache.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     renderCostSheetTable();
     populateBillBrandSelect();
+    renderExpiryTicker();
     await loadOrders();
     await loadInvoices();
     computePartyLedgers();
     renderBreakEvenAndAnalytics();
     renderReceiptsList();
+    renderPurchasesList();
     populateSavedPartiesSelect();
     updatePartyLiveBalanceBadge(document.getElementById("billFirm")?.value || "");
   }
 
   function populateBillBrandSelect() {
+    const optionsHtml = catalogCache.map(p => {
+      const batchInfo = p.batch ? ` • B:${p.batch}` : "";
+      const expInfo = p.expiry ? ` Exp:${p.expiry}` : "";
+      return `<option value="${p.id}">${p.name} (${p.pack}) — Std ₹${Number(p.pts).toFixed(2)} [Stock: ${p.stockQty || 0}${batchInfo}${expInfo}]</option>`;
+    }).join("");
+
     const sel = document.getElementById("billBrandSelect");
-    if (!sel) return;
-    sel.innerHTML = catalogCache.map(p =>
-      `<option value="${p.id}">${p.name} (${p.pack}) — Std ₹${Number(p.pts).toFixed(2)} [Stock: ${p.stockQty || 0}]</option>`
-    ).join("");
+    if (sel) sel.innerHTML = optionsHtml;
+
+    const purSel = document.getElementById("purBrandSelect");
+    if (purSel) purSel.innerHTML = optionsHtml;
   }
 
   function renderCostSheetTable() {
@@ -610,16 +703,24 @@ if (isAdminPage) {
 
       const stock = Number(p.stockQty || 0);
       const idleDays = daysSince(p.lastSoldTs);
-      let velocityBadge = `<span style="color:#0f766e; font-size:0.72rem;">Active</span>`;
-      if (stock > 0 && idleDays !== null && idleDays >= 45) {
-        velocityBadge = `<span style="background:#fee2e2; color:#991b1b; padding:1px 5px; border-radius:4px; font-size:0.7rem; font-weight:600;">Slow (${idleDays}d idle)</span>`;
-      } else if (stock > 0 && idleDays === null) {
-        velocityBadge = `<span style="background:#fef3c7; color:#92400e; padding:1px 5px; border-radius:4px; font-size:0.7rem;">No sales yet</span>`;
+      const expDays = getExpiryDaysLeft(p.expiry);
+
+      let statusBadge = `<span style="color:#0f766e; font-size:0.72rem;">Active</span>`;
+      if (stock > 0 && expDays !== null && expDays < 0) {
+        statusBadge = `<span style="background:#dc2626; color:#fff; padding:1px 5px; border-radius:4px; font-size:0.7rem; font-weight:700;">EXPIRED (${p.expiry})</span>`;
+      } else if (stock > 0 && expDays !== null && expDays <= 90) {
+        statusBadge = `<span style="background:#fee2e2; color:#991b1b; padding:1px 5px; border-radius:4px; font-size:0.7rem; font-weight:700;">Exp in ${expDays}d (${p.expiry})</span>`;
+      } else if (stock > 0 && idleDays !== null && idleDays >= 45) {
+        statusBadge = `<span style="background:#fef3c7; color:#92400e; padding:1px 5px; border-radius:4px; font-size:0.7rem; font-weight:600;">Slow (${idleDays}d idle)</span>`;
       }
+
+      const batchExpText = (p.batch || p.expiry)
+        ? ` • B: ${p.batch || "-"} | Exp: ${p.expiry || "-"}`
+        : "";
 
       return `
         <tr>
-          <td><strong>${p.name}</strong><br><small class="muted">${p.pack} • ${p.gstRate || 5}% GST</small><br>${velocityBadge}</td>
+          <td><strong>${p.name}</strong><br><small class="muted">${p.pack} • ${p.gstRate || 5}% GST${batchExpText}</small><br>${statusBadge}</td>
           <td class="num" style="color:#b91c1c; font-weight:600;">₹${cost.toFixed(2)}</td>
           <td class="num" style="color:#0f766e; font-weight:700;">₹${minSell.toFixed(2)}<br><small style="font-weight:400;">(${floorMarginPct}% margin)</small></td>
           <td class="num">₹${pts.toFixed(2)}<br><small class="muted">(${stdMarginPct}%)</small></td>
@@ -646,7 +747,8 @@ if (isAdminPage) {
       gstRate: Number(document.getElementById("prodGst").value),
       mrp: Number(document.getElementById("prodMrp").value),
       pts: Number(document.getElementById("prodPts").value),
-      batch: document.getElementById("prodBatch").value.trim()
+      batch: document.getElementById("prodBatch").value.trim().toUpperCase(),
+      expiry: document.getElementById("prodExpiry").value.trim()
     };
     const privatePayload = {
       purchaseCost: Number(document.getElementById("prodCost").value),
@@ -680,6 +782,7 @@ if (isAdminPage) {
     document.getElementById("prodMinSell").value = p.minSellPrice || 0;
     document.getElementById("prodStock").value = p.stockQty || 0;
     document.getElementById("prodBatch").value = p.batch || "";
+    document.getElementById("prodExpiry").value = p.expiry || "";
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -689,6 +792,104 @@ if (isAdminPage) {
     await deleteDoc(doc(db, "product_costs", id));
     await loadAdminData();
   };
+
+  // Purchase / Stock Inward Form (F9: Purchase)
+  document.getElementById("purchaseForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const supplier = document.getElementById("purSupplier").value.trim();
+    const supInvNo = document.getElementById("purInvNo").value.trim().toUpperCase();
+    const chosenDate = parseIsoDate(document.getElementById("purDate").value);
+    const prodId = document.getElementById("purBrandSelect").value;
+    const batch = document.getElementById("purBatch").value.trim().toUpperCase();
+    const expiry = document.getElementById("purExpiry").value.trim();
+    const qty = Number(document.getElementById("purQty").value || 0);
+    const freeQty = Number(document.getElementById("purFreeQty").value || 0);
+    const rate = Number(document.getElementById("purRate").value || 0);
+
+    const p = catalogCache.find(x => x.id === prodId);
+    if (!p || qty <= 0) {
+      alert("Select a brand and enter received quantity.");
+      return;
+    }
+
+    const totalAdded = qty + freeQty;
+    const effectiveCost = Number(((qty * rate) / totalAdded).toFixed(2));
+    const autoFloor = Number((effectiveCost / 0.70).toFixed(2));
+    const newStock = Number(p.stockQty || 0) + totalAdded;
+
+    await updateDoc(doc(db, "products", prodId), {
+      batch,
+      expiry
+    });
+
+    await updateDoc(doc(db, "product_costs", prodId), {
+      purchaseCost: effectiveCost,
+      minSellPrice: autoFloor,
+      targetMargin: "30",
+      stockQty: newStock,
+      updatedAt: serverTimestamp()
+    });
+
+    await addDoc(collection(db, "purchases"), {
+      supplier,
+      supInvNo,
+      purDate: chosenDate.displayDate,
+      isoDate: chosenDate.iso,
+      createdMs: chosenDate.ms,
+      productId: prodId,
+      productName: p.name,
+      batch,
+      expiry,
+      qty,
+      freeQty,
+      rate,
+      effectiveCost,
+      totalAmount: Number((qty * rate).toFixed(2)),
+      createdAt: serverTimestamp()
+    });
+
+    document.getElementById("purInvNo").value = "";
+    document.getElementById("purBatch").value = "";
+    document.getElementById("purExpiry").value = "";
+    document.getElementById("purQty").value = "";
+    document.getElementById("purFreeQty").value = 0;
+    document.getElementById("purRate").value = "";
+    await loadAdminData();
+    alert(`✅ Added ${totalAdded} units of ${p.name} (Batch ${batch}, Exp ${expiry}) to stock!`);
+  });
+
+  window.deletePurchase = async (purId) => {
+    const pur = purchasesCache.find(x => x.id === purId);
+    if (!pur) return;
+    if (!confirm(`Delete Purchase ${pur.supInvNo} (${pur.productName}) and deduct its added stock?`)) return;
+    const prevCostDoc = privateCostsCache[pur.productId];
+    if (prevCostDoc) {
+      const deductQty = Number(pur.qty || 0) + Number(pur.freeQty || 0);
+      await updateDoc(doc(db, "product_costs", pur.productId), {
+        stockQty: Math.max(0, Number(prevCostDoc.stockQty || 0) - deductQty)
+      });
+    }
+    await deleteDoc(doc(db, "purchases", purId));
+    await loadAdminData();
+  };
+
+  function renderPurchasesList() {
+    const el = document.getElementById("purchasesList");
+    if (!el) return;
+    if (!purchasesCache.length) {
+      el.innerHTML = `<p class="muted">No manufacturer stock inward entries recorded yet.</p>`;
+      return;
+    }
+    el.innerHTML = purchasesCache.map(pur => `
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <strong>${pur.productName}</strong> — +${pur.qty}${pur.freeQty ? `+${pur.freeQty} free` : ""} units (${pur.purDate})
+          <div class="muted">${pur.supplier} • Inv: ${pur.supInvNo} • Batch: <strong>${pur.batch}</strong> • Exp: <strong>${pur.expiry}</strong> • Rate: ₹${Number(pur.rate).toFixed(2)}</div>
+        </div>
+        <button type="button" class="btn-danger" style="padding:0.3rem 0.6rem; font-size:0.78rem;" onclick="deletePurchase('${pur.id}')">Delete</button>
+      </div>
+    `).join("");
+  }
 
   async function loadOrders() {
     const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
@@ -744,6 +945,7 @@ if (isAdminPage) {
       originalItems: [],
       items: order.items.map(it => {
         const hist = getCustomerRateHistory(order.firm, it.productId);
+        const prod = catalogCache.find(x => x.id === it.productId);
         return {
           productId: it.productId,
           name: it.name,
@@ -756,7 +958,8 @@ if (isAdminPage) {
           stdPts: Number(it.pts),
           customRate: hist ? Number(hist.rate) : Number(it.pts),
           gstRate: Number(it.gstRate || 5),
-          batch: it.batch || ""
+          batch: it.batch || prod?.batch || "",
+          expiry: it.expiry || prod?.expiry || ""
         };
       })
     };
@@ -783,20 +986,24 @@ if (isAdminPage) {
     const inv = invoicesCache.find(x => x.id === invId);
     if (!inv) return;
 
-    const clonedItems = (inv.items || []).map(it => ({
-      productId: it.productId,
-      name: it.name,
-      pack: it.pack,
-      hsn: it.hsn || "30049099",
-      qty: Number(it.qty || 1),
-      freeQty: Number(it.freeQty || 0),
-      discPct: Number(it.discPct || 0),
-      mrp: Number(it.mrp || 0),
-      stdPts: Number(it.stdPts || it.customRate || 0),
-      customRate: Number(it.customRate || 0),
-      gstRate: Number(it.gstRate || 5),
-      batch: it.batch || ""
-    }));
+    const clonedItems = (inv.items || []).map(it => {
+      const prod = catalogCache.find(x => x.id === it.productId);
+      return {
+        productId: it.productId,
+        name: it.name,
+        pack: it.pack,
+        hsn: it.hsn || "30049099",
+        qty: Number(it.qty || 1),
+        freeQty: Number(it.freeQty || 0),
+        discPct: Number(it.discPct || 0),
+        mrp: Number(it.mrp || 0),
+        stdPts: Number(it.stdPts || it.customRate || 0),
+        customRate: Number(it.customRate || 0),
+        gstRate: Number(it.gstRate || 5),
+        batch: it.batch || prod?.batch || "",
+        expiry: it.expiry || prod?.expiry || ""
+      };
+    });
 
     activeBillDraft = {
       orderId: null,
@@ -881,7 +1088,9 @@ if (isAdminPage) {
       qty: 1, freeQty: 0, discPct: hist ? Number(hist.discPct || 0) : 0,
       mrp: Number(p.mrp), stdPts: Number(p.pts),
       customRate: hist ? Number(hist.rate) : Number(p.pts),
-      gstRate: Number(p.gstRate || 5), batch: p.batch || ""
+      gstRate: Number(p.gstRate || 5),
+      batch: p.batch || "",
+      expiry: p.expiry || ""
     });
     renderBillItemsEditor();
   });
@@ -935,7 +1144,7 @@ if (isAdminPage) {
           </div>
           ${floorAlert}
           ${historyNote}
-          <div style="display:grid; grid-template-columns:1fr 1fr 1.1fr 0.9fr; gap:8px; margin-top:6px;">
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:6px;">
             <div>
               <label>Paid Qty *</label>
               <input type="number" min="1" value="${paidQty}" onchange="updateBillItem(${idx}, 'qty', this.value)" />
@@ -953,6 +1162,16 @@ if (isAdminPage) {
               <input type="number" step="0.1" min="0" max="100" value="${discPct}" onchange="updateBillItem(${idx}, 'discPct', this.value)" />
             </div>
           </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <div>
+              <label>Batch No.</label>
+              <input type="text" value="${item.batch || ""}" placeholder="e.g., MT-26A" style="text-transform:uppercase;" onchange="updateBillItemText(${idx}, 'batch', this.value.toUpperCase())" />
+            </div>
+            <div>
+              <label>Expiry (MM/YY)</label>
+              <input type="text" value="${item.expiry || ""}" placeholder="e.g., 11/28" maxlength="7" onchange="updateBillItemText(${idx}, 'expiry', this.value)" />
+            </div>
+          </div>
         </div>
       `;
     }).join("");
@@ -961,6 +1180,10 @@ if (isAdminPage) {
   window.updateBillItem = (idx, field, val) => {
     activeBillDraft.items[idx][field] = Math.max(0, Number(val));
     renderBillItemsEditor();
+  };
+
+  window.updateBillItemText = (idx, field, val) => {
+    activeBillDraft.items[idx][field] = val.trim();
   };
 
   window.removeBillItem = (idx) => {
@@ -1015,7 +1238,8 @@ if (isAdminPage) {
         stdPts: Number(item.stdPts || item.customRate),
         customRate: Number(item.customRate),
         gstRate: Number(item.gstRate),
-        batch: item.batch || ""
+        batch: item.batch || "",
+        expiry: item.expiry || ""
       };
     });
 
@@ -1122,7 +1346,6 @@ if (isAdminPage) {
         createdAt: serverTimestamp()
       });
 
-      // If instant payment was received on a new invoice, record a linked receipt automatically
       if (paidNow > 0) {
         await addDoc(collection(db, "receipts"), {
           firm,
@@ -1146,6 +1369,73 @@ if (isAdminPage) {
     await loadAdminData();
     document.getElementById("savedPartySelect").value = firmKey;
     renderBillItemsEditor();
+  });
+
+  // GSTR-1 / Monthly Sales CSV Export
+  function downloadInvoicesCsv(rows, filename) {
+    const headers = [
+      "Invoice Date", "Invoice No", "Party Name", "Buyer GSTIN", "Supply Type",
+      "Place of Supply", "Taxable Value", "CGST", "SGST", "IGST",
+      "Cr Note", "Dr Note", "Round Off", "Grand Total", "Gross Profit"
+    ];
+    const csvLines = [headers.join(",")];
+    rows.forEach(inv => {
+      const isInterstate = inv.stateCode && inv.stateCode !== SELLER_PROFILE.stateCode;
+      const gst = Number(inv.gstTotal || 0);
+      const cgst = isInterstate ? 0 : (gst / 2);
+      const sgst = isInterstate ? 0 : (gst / 2);
+      const igst = isInterstate ? gst : 0;
+      const bType = (inv.gstin && inv.gstin.length >= 15) ? "B2B" : "B2C";
+      const pos = isInterstate ? "Interstate" : "27-Maharashtra";
+      const vals = [
+        `"${inv.invDate || ""}"`,
+        `"${inv.invNo || ""}"`,
+        `"${(inv.firm || "").replace(/"/g, '""')}"`,
+        `"${inv.gstin || "UNREGISTERED"}"`,
+        `"${bType}"`,
+        `"${pos}"`,
+        Number(inv.taxableTotal || 0).toFixed(2),
+        cgst.toFixed(2),
+        sgst.toFixed(2),
+        igst.toFixed(2),
+        Number(inv.crNoteAmt || 0).toFixed(2),
+        Number(inv.drNoteAmt || 0).toFixed(2),
+        Number(inv.roundOff || 0).toFixed(2),
+        Number(inv.grandTotal || 0).toFixed(2),
+        Number(inv.netProfit || 0).toFixed(2)
+      ];
+      csvLines.push(vals.join(","));
+    });
+
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  document.getElementById("exportGstrCsvBtn")?.addEventListener("click", () => {
+    const monthVal = document.getElementById("gstrMonthInput").value;
+    const filtered = monthVal
+      ? invoicesCache.filter(inv => inv.monthKey === monthVal)
+      : invoicesCache;
+    if (!filtered.length) {
+      alert("No invoices found for the selected month.");
+      return;
+    }
+    downloadInvoicesCsv(filtered, `Meditrue_GSTR1_Sales_${monthVal || "All"}.csv`);
+  });
+
+  document.getElementById("exportAllInvoicesCsvBtn")?.addEventListener("click", () => {
+    if (!invoicesCache.length) {
+      alert("No invoices saved yet.");
+      return;
+    }
+    downloadInvoicesCsv(invoicesCache, `Meditrue_All_Invoices_${todayIsoDate()}.csv`);
   });
 
   // Record Payment Receipt Form (Ledger Tab)
@@ -1275,7 +1565,7 @@ if (isAdminPage) {
             `Namaste ${c.firm},\n\nGentle payment reminder from *Meditrue Pharmaceuticals, Pune*.\n• Total Billed: ₹${c.billed.toFixed(2)}\n• Paid: ₹${c.paid.toFixed(2)}\n• *Pending Balance: ₹${c.balance.toFixed(2)}*\n\nPay easily via UPI: *${SELLER_PROFILE.upiId}*\nThank you!`
           );
           const waBtn = (c.balance > 0 && waPhone)
-            ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" style="background:#16a34a; color:#fff; padding:3px 7px; border-radius:4px; text-decoration:none; font-size:0.72rem; font-weight:600;">WhatsApp</a>`
+            ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" style="background:#16a34a; color:#fff; padding:3px 7px; border-radius:4px; text-decoration:none; font-size:0.72rem; font-weight:600;">Remind WA</a>`
             : `<span class="muted" style="font-size:0.72rem;">Settled</span>`;
 
           return `
@@ -1312,18 +1602,22 @@ if (isAdminPage) {
       el.innerHTML = `<p class="muted">No invoices generated yet.</p>`;
       return;
     }
-    el.innerHTML = invoicesCache.map(inv => `
-      <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-        <div>
-          <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate}) <span class="badge-gst">${inv.tranType || "Credit"}</span>
-          <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Gross Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
+    el.innerHTML = invoicesCache.map(inv => {
+      const waUrl = buildInvoiceWhatsAppUrl(inv);
+      return `
+        <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div>
+            <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate}) <span class="badge-gst">${inv.tranType || "Credit"}</span>
+            <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Gross Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="${waUrl}" target="_blank" style="background:#16a34a; color:#fff; padding:0.35rem 0.65rem; border-radius:6px; text-decoration:none; font-size:0.8rem; font-weight:600;">WhatsApp</a>
+            <button type="button" class="btn-secondary" style="padding:0.35rem 0.65rem; font-size:0.8rem;" onclick="editExistingInvoice('${inv.id}')">Edit / Print</button>
+            <button type="button" class="btn-danger" style="padding:0.35rem 0.65rem; font-size:0.8rem;" onclick="deleteExistingInvoice('${inv.id}')">Delete</button>
+          </div>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn-secondary" style="padding:0.35rem 0.65rem; font-size:0.8rem;" onclick="editExistingInvoice('${inv.id}')">Edit / Re-Print</button>
-          <button type="button" class="btn-danger" style="padding:0.35rem 0.65rem; font-size:0.8rem;" onclick="deleteExistingInvoice('${inv.id}')">Delete</button>
-        </div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   // ==========================================
@@ -1433,8 +1727,7 @@ if (isAdminPage) {
         hsn: "30049099",
         gstRate: 5,
         mrp: item.mrp,
-        pts: item.pts,
-        batch: ""
+        pts: item.pts
       }, { merge: true });
 
       await setDoc(doc(db, "product_costs", slugId), {
