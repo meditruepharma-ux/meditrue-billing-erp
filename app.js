@@ -32,6 +32,7 @@ const isAdminPage = Boolean(document.getElementById("authGate"));
 let catalogCache = [];
 let privateCostsCache = {};
 let customerRatesCache = {};
+let savedCustomersCache = {}; // firmKey -> { firm, phone, gstin, stateCode, address }
 let invoicesCache = [];
 let overheadSettings = { rent: 0, salary: 0, field: 0, misc: 0 };
 let cartQty = {};
@@ -233,6 +234,39 @@ if (isAdminPage) {
   document.getElementById("prodCost")?.addEventListener("input", recalcFloorFromTargetMargin);
   document.getElementById("prodTargetMargin")?.addEventListener("change", recalcFloorFromTargetMargin);
 
+  function populateSavedPartiesSelect() {
+    const sel = document.getElementById("savedPartySelect");
+    if (!sel) return;
+    const list = Object.values(savedCustomersCache).sort((a, b) => (a.firm || "").localeCompare(b.firm || ""));
+    sel.innerHTML = `<option value="">-- New Customer / Type Below (${list.length} Saved) --</option>` +
+      list.map(c => {
+        const key = normalizeFirmKey(c.firm);
+        const area = c.address ? ` (${c.address})` : "";
+        const gst = c.gstin ? ` • ${c.gstin}` : "";
+        return `<option value="${key}">${c.firm}${area}${gst}</option>`;
+      }).join("");
+  }
+
+  document.getElementById("savedPartySelect")?.addEventListener("change", (e) => {
+    const key = e.target.value;
+    if (!key || !savedCustomersCache[key]) return;
+    const c = savedCustomersCache[key];
+    document.getElementById("billFirm").value = c.firm || "";
+    document.getElementById("billPhone").value = c.phone || "";
+    document.getElementById("billGstin").value = c.gstin || "";
+    document.getElementById("billState").value = c.stateCode || "27";
+    document.getElementById("billAddress").value = c.address || "";
+
+    // Also update any brands already added in the draft to this customer's negotiated rates
+    activeBillDraft.items.forEach(item => {
+      const hist = getCustomerRateHistory(c.firm, item.productId);
+      if (hist) {
+        item.customRate = Number(hist.rate);
+      }
+    });
+    renderBillItemsEditor();
+  });
+
   async function loadAdminData() {
     const prodSnap = await getDocs(collection(db, "products"));
     const costSnap = await getDocs(collection(db, "product_costs"));
@@ -254,6 +288,14 @@ if (isAdminPage) {
       ratesSnap.forEach(d => { customerRatesCache[d.id] = d.data(); });
     } catch (e) {
       console.warn("customer_rates not readable yet.", e);
+    }
+
+    savedCustomersCache = {};
+    try {
+      const custSnap = await getDocs(collection(db, "customers"));
+      custSnap.forEach(d => { savedCustomersCache[d.id] = d.data(); });
+    } catch (e) {
+      console.warn("customers collection not readable yet—publish Firestore rule.", e);
     }
 
     try {
@@ -279,6 +321,7 @@ if (isAdminPage) {
     populateBillBrandSelect();
     await loadOrders();
     await loadInvoices();
+    populateSavedPartiesSelect();
   }
 
   function populateBillBrandSelect() {
@@ -389,6 +432,15 @@ if (isAdminPage) {
     const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
     const snap = await getDocs(q);
     const orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    orders.forEach(o => {
+      const k = normalizeFirmKey(o.firm);
+      if (k && !savedCustomersCache[k]) {
+        savedCustomersCache[k] = {
+          firm: o.firm, phone: o.phone || "", gstin: o.gstin || "",
+          stateCode: o.stateCode || "27", address: o.address || ""
+        };
+      }
+    });
     const el = document.getElementById("ordersList");
     if (!orders.length) {
       el.innerHTML = `<p class="muted">No incoming customer orders yet.</p>`;
@@ -441,6 +493,7 @@ if (isAdminPage) {
         };
       })
     };
+    document.getElementById("savedPartySelect").value = normalizeFirmKey(order.firm);
     document.getElementById("billFirm").value = order.firm || "";
     document.getElementById("billPhone").value = order.phone || "";
     document.getElementById("billGstin").value = order.gstin || "";
@@ -452,6 +505,7 @@ if (isAdminPage) {
 
   document.getElementById("newManualBillBtn").addEventListener("click", () => {
     activeBillDraft = { orderId: null, items: [] };
+    document.getElementById("savedPartySelect").value = "";
     document.getElementById("billFirm").value = "";
     document.getElementById("billPhone").value = "";
     document.getElementById("billGstin").value = "";
@@ -633,10 +687,19 @@ if (isAdminPage) {
       </div>
     `;
 
+    // Save/Update Party Directory record in Firebase so it appears in dropdown forever
+    const firmKey = normalizeFirmKey(firm);
+    const partyProfile = {
+      firm, phone, gstin, stateCode, address,
+      updatedAt: serverTimestamp()
+    };
+    await setDoc(doc(db, "customers", firmKey), partyProfile, { merge: true });
+    savedCustomersCache[firmKey] = partyProfile;
+
     for (const item of activeBillDraft.items) {
       const paidQty = Number(item.qty || 0);
       const freeQty = Number(item.freeQty || 0);
-      const rateKey = `${normalizeFirmKey(firm)}__${item.productId}`;
+      const rateKey = `${firmKey}__${item.productId}`;
       const rateRecord = {
         firm, productId: item.productId, productName: item.name,
         rate: Number(item.customRate), freeQty, date: invDate, invNo, updatedAt: serverTimestamp()
@@ -656,7 +719,8 @@ if (isAdminPage) {
 
     await addDoc(collection(db, "invoices"), {
       invNo, invDate, monthKey, createdMs: Date.now(),
-      firm, gstin, taxableTotal, gstTotal, grandTotal, netProfit,
+      firm, phone, address, stateCode, gstin,
+      taxableTotal, gstTotal, grandTotal, netProfit,
       createdAt: serverTimestamp()
     });
 
@@ -666,6 +730,7 @@ if (isAdminPage) {
     }
 
     await loadAdminData();
+    document.getElementById("savedPartySelect").value = firmKey;
     renderBillItemsEditor();
   });
 
@@ -766,6 +831,18 @@ if (isAdminPage) {
     const q = query(collection(db, "invoices"), orderBy("createdAt", "desc"));
     const snap = await getDocs(q);
     invoicesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+    // Backfill savedCustomersCache from existing invoices so Pro Life Chemist appears immediately
+    invoicesCache.forEach(inv => {
+      const k = normalizeFirmKey(inv.firm);
+      if (k && !savedCustomersCache[k]) {
+        savedCustomersCache[k] = {
+          firm: inv.firm, phone: inv.phone || "", gstin: inv.gstin || "",
+          stateCode: inv.stateCode || "27", address: inv.address || ""
+        };
+      }
+    });
+
     renderBreakEvenAndAnalytics();
 
     const el = document.getElementById("invoicesList");
