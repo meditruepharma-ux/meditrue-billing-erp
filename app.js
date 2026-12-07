@@ -213,7 +213,6 @@ if (isAdminPage) {
   const adminApp = document.getElementById("adminApp");
   const authError = document.getElementById("authError");
 
-  // Default bill date to today
   const billDateInput = document.getElementById("billDate");
   if (billDateInput && !billDateInput.value) {
     billDateInput.value = todayIsoDate();
@@ -655,7 +654,6 @@ if (isAdminPage) {
     if (!inv) return;
     if (!confirm(`Delete Invoice ${inv.invNo} (${inv.firm}) and restore its stock?`)) return;
 
-    // Restore stock that was deducted by this invoice
     for (const oldItem of (inv.items || [])) {
       const prevCostDoc = privateCostsCache[oldItem.productId];
       if (prevCostDoc) {
@@ -844,7 +842,6 @@ if (isAdminPage) {
 
     renderInvoicePreviewHtml(invoicePayload);
 
-    // Save/Update Party Directory
     const firmKey = normalizeFirmKey(firm);
     const partyProfile = {
       firm, phone, gstin, stateCode, address,
@@ -853,7 +850,6 @@ if (isAdminPage) {
     await setDoc(doc(db, "customers", firmKey), partyProfile, { merge: true });
     savedCustomersCache[firmKey] = partyProfile;
 
-    // If editing an existing invoice, restore its old stock before deducting updated quantities
     const workingStocks = {};
     Object.keys(privateCostsCache).forEach(pid => {
       workingStocks[pid] = Number(privateCostsCache[pid].stockQty || 0);
