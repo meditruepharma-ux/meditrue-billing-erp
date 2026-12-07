@@ -19,8 +19,11 @@ const firebaseConfig = {
 const SELLER_PROFILE = {
   name: "MEDITRUE PHARMACEUTICALS",
   address: "218, Bharat Bhawan, Shukrawar Peth, Opp. Vidya Sahakari Bank, Pune - 411002, Maharashtra",
-  gstin: "27XXXXX0000X1Z5",
-  dlNo: "20B-MH-PU1-XXXXXX / 21B-MH-PU1-XXXXXX",
+  phone: "8149083490",
+  gstin: "27AAYPW0464C2Z8",
+  dlNo: "20B-MH-PZ1-557256, 21B-557257",
+  upiId: "wani.vijay@okaxis",
+  qrImageFile: "MEDITRUE%20SCANNER.jpeg",
   stateCode: "27"
 };
 
@@ -334,11 +337,16 @@ if (isAdminPage) {
       ? `<p><strong>IGST:</strong> ₹${Number(data.gstTotal).toFixed(2)}</p>`
       : `<p><strong>CGST:</strong> ₹${(Number(data.gstTotal) / 2).toFixed(2)} &nbsp;|&nbsp; <strong>SGST:</strong> ₹${(Number(data.gstTotal) / 2).toFixed(2)}</p>`;
 
+    const upiPayUri = encodeURIComponent(
+      `upi://pay?pa=${SELLER_PROFILE.upiId}&pn=${encodeURIComponent(SELLER_PROFILE.name)}&am=${Number(data.grandTotal).toFixed(2)}&cu=INR&tn=${encodeURIComponent(data.invNo)}`
+    );
+    const fallbackQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=${upiPayUri}`;
+
     document.getElementById("invoicePreview").innerHTML = `
       <div class="inv-header">
         <div>
           <h2>${SELLER_PROFILE.name}</h2>
-          <p class="muted">${SELLER_PROFILE.address}</p>
+          <p class="muted">${SELLER_PROFILE.address} • <strong>Contact:</strong> ${SELLER_PROFILE.phone}</p>
           <p style="font-size:0.82rem;"><strong>GSTIN:</strong> ${SELLER_PROFILE.gstin} &nbsp;|&nbsp; <strong>DL No:</strong> ${SELLER_PROFILE.dlNo}</p>
         </div>
         <div style="text-align:right;">
@@ -357,10 +365,22 @@ if (isAdminPage) {
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <div style="text-align:right; font-size:0.92rem;">
-        <p><strong>Taxable Amount:</strong> ₹${Number(data.taxableTotal).toFixed(2)}</p>
-        ${taxBreakdown}
-        <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${Number(data.grandTotal).toFixed(2)}</h3>
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin-top:10px; padding-top:8px; border-top:1px solid #cbd5e1;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img src="${SELLER_PROFILE.qrImageFile}" onerror="this.onerror=null; this.src='${fallbackQrUrl}';" alt="Scan to Pay UPI QR" style="width:96px; height:96px; object-fit:contain; border:1px solid #cbd5e1; border-radius:6px; padding:2px; background:#fff;" />
+          <div style="font-size:0.78rem; line-height:1.4;">
+            <strong style="color:#0f2942; font-size:0.84rem;">Scan &amp; Pay via UPI / GPay</strong><br>
+            UPI ID: <strong>${SELLER_PROFILE.upiId}</strong><br>
+            Amount: <strong>₹${Number(data.grandTotal).toFixed(2)}</strong><br>
+            <span class="muted">Subject to Pune Jurisdiction</span>
+          </div>
+        </div>
+        <div style="text-align:right; font-size:0.92rem;">
+          <p><strong>Taxable Amount:</strong> ₹${Number(data.taxableTotal).toFixed(2)}</p>
+          ${taxBreakdown}
+          <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${Number(data.grandTotal).toFixed(2)}</h3>
+          <p style="margin-top:18px; font-size:0.76rem; color:#475569;">For <strong>${SELLER_PROFILE.name}</strong><br>Authorised Signatory</p>
+        </div>
       </div>
     `;
   }
