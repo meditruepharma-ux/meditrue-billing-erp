@@ -103,6 +103,25 @@
 
           <div id="billItemsEditor" class="card-list" style="margin-top:12px;"></div>
 
+          <!-- Bill-Level Discounts & Adjustments (- / +) -->
+          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; margin-bottom:12px;">
+            <strong style="font-size:0.86rem; color:#0f2942;">Bill-Level Discounts &amp; Adjustments (- / +)</strong>
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:6px;">
+              <div>
+                <label style="color:#b91c1c;">(-) Bill Discount %</label>
+                <input type="number" step="0.01" min="0" max="100" id="billExtraDiscPct" value="0" placeholder="0" />
+              </div>
+              <div>
+                <label style="color:#b91c1c;">(-) Cr. Note / Scheme (₹)</label>
+                <input type="number" step="0.01" min="0" id="billCrNote" value="0" placeholder="0.00" />
+              </div>
+              <div>
+                <label style="color:#0f766e;">(+) Dr. Note / Others (₹)</label>
+                <input type="number" step="0.01" min="0" id="billDrNote" value="0" placeholder="0.00" />
+              </div>
+            </div>
+          </div>
+
           <button type="button" id="finalizeInvoiceBtn" class="btn-primary full-width">Generate &amp; Save GST Invoice</button>
         </div>
 
@@ -111,7 +130,7 @@
           <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
         </div>
         <div id="invoicePreview" class="invoice-sheet">
-          <p class="muted">Select a saved party or load an order, set date/items, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
+          <p class="muted">Select a saved party or load an order, set date/items/discounts, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
         </div>
       </section>
 
@@ -263,6 +282,6 @@
     </nav>
   </div>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>
