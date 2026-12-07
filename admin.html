@@ -51,10 +51,13 @@
           </div>
           <p id="editingInvoiceBanner" class="hidden" style="background:#fef3c7; color:#92400e; padding:6px 10px; border-radius:6px; font-weight:600; margin-bottom:8px;"></p>
 
-          <!-- Saved Customer / Party Quick-Select Dropdown -->
+          <!-- Saved Customer / Party Quick-Select + Live Cur Bal Badge -->
           <div style="background:#f0fdfa; border:1px solid #99f6e4; padding:10px; border-radius:8px; margin-bottom:12px;">
-            <label style="color:#0f766e; font-weight:700;">Select Saved Customer / Party (Auto-Fill Details &amp; Rates)</label>
-            <select id="savedPartySelect" style="margin-top:4px; background:#fff;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label style="color:#0f766e; font-weight:700; margin:0;">Select Saved Customer / Party (Auto-Fill &amp; Balance)</label>
+              <span id="partyLiveBalanceBadge" style="background:#e2e8f0; color:#334155; padding:2px 8px; border-radius:5px; font-size:0.78rem; font-weight:700;">Cur Bal: ₹0.00</span>
+            </div>
+            <select id="savedPartySelect" style="margin-top:6px; background:#fff;">
               <option value="">-- New Customer / Type Below --</option>
             </select>
           </div>
@@ -86,6 +89,17 @@
                 <option value="27" selected>Maharashtra (27) — CGST + SGST</option>
                 <option value="OTHER">Outside Maharashtra — IGST</option>
               </select>
+            </div>
+            <div>
+              <label>Transaction Type</label>
+              <select id="billTranType">
+                <option value="Credit" selected>Credit Bill (Adds to Party Dr)</option>
+                <option value="Cash">Cash / Paid Instantly</option>
+              </select>
+            </div>
+            <div>
+              <label>Amount Received Now (₹)</label>
+              <input type="number" step="0.01" min="0" id="billPaidNow" value="0" placeholder="0.00" />
             </div>
             <div class="full-span">
               <label>Address / Area</label>
@@ -224,9 +238,71 @@
         </div>
       </section>
 
-      <!-- Tab 4: Break-Even Meter, Repeat Customers & Profit Ledger -->
+      <!-- Tab 4: Credit Ledger, Payment Receipts, Break-Even & Invoices -->
       <section id="tab-ledger" class="tab-panel">
-        <div class="card" style="border-left:4px solid #0f766e;">
+        <!-- Record Party Payment Receipt (F5: Payment) -->
+        <div class="card" style="border-left:4px solid #b91c1c;">
+          <div class="section-head">
+            <h3>Record Party Payment Receipt (Credit Recovery)</h3>
+            <span id="totalMarketReceivablesBadge" style="background:#fee2e2; color:#991b1b; padding:3px 8px; border-radius:6px; font-size:0.8rem; font-weight:700;">Total Receivable: ₹0</span>
+          </div>
+          <form id="receiptForm" class="form-grid" style="margin-top:6px;">
+            <div>
+              <label>Select Pharmacy / Party *</label>
+              <select id="rcptPartySelect" required>
+                <option value="">-- Choose Party --</option>
+              </select>
+            </div>
+            <div>
+              <label>Receipt Date *</label>
+              <input type="date" id="rcptDate" required />
+            </div>
+            <div>
+              <label>Amount Received (₹) *</label>
+              <input type="number" step="0.01" min="1" id="rcptAmount" placeholder="e.g., 2000" required />
+            </div>
+            <div>
+              <label>Payment Mode *</label>
+              <select id="rcptMode">
+                <option value="UPI / GPay">UPI / GPay</option>
+                <option value="Cash">Cash</option>
+                <option value="Cheque">Cheque</option>
+                <option value="NEFT / RTGS">NEFT / RTGS</option>
+              </select>
+            </div>
+            <div class="full-span">
+              <label>Reference / Cheque No. / Note</label>
+              <input type="text" id="rcptNote" placeholder="e.g., GPay Ref / Against Inv MT-2026-6592" />
+            </div>
+            <div class="full-span">
+              <button type="submit" class="btn-primary full-width">Save Payment Receipt &amp; Update Party Balance</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Party Outstanding & Credit Balance Sheet -->
+        <h3 style="margin-top:1.25rem;">Party Credit Ledger &amp; Live Outstanding Balance (Dr / Cr)</h3>
+        <div class="card" style="overflow-x:auto; padding:0.75rem;">
+          <table class="inv-table" style="margin:0; font-size:0.8rem;">
+            <thead>
+              <tr>
+                <th>Pharmacy / Hospital</th>
+                <th class="num">Total Billed</th>
+                <th class="num">Total Paid</th>
+                <th class="num">Cur Bal (Dr)</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="customerAnalyticsBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Recent Payment Receipts -->
+        <h3 style="margin-top:1.25rem;">Recent Payment Receipts</h3>
+        <div id="receiptsList" class="card-list"></div>
+
+        <!-- Monthly Fixed Overheads & Break-Even Meter -->
+        <div class="card" style="border-left:4px solid #0f766e; margin-top:1.25rem;">
           <h3>Monthly Fixed Overheads &amp; Break-Even Meter</h3>
           <p class="muted" style="margin-bottom:8px;">Enter fixed monthly expenses to see exact break-even sales target &amp; net profit after overhead.</p>
           <div class="form-grid">
@@ -253,22 +329,6 @@
           <div id="breakEvenSummaryBox" style="margin-top:12px; padding-top:10px; border-top:1px solid #e2e8f0;"></div>
         </div>
 
-        <h3 style="margin-top:1.25rem;">Pharmacy Repeat-Order &amp; Average Bill Tracker</h3>
-        <div class="card" style="overflow-x:auto; padding:0.75rem;">
-          <table class="inv-table" style="margin:0; font-size:0.8rem;">
-            <thead>
-              <tr>
-                <th>Pharmacy / Hospital</th>
-                <th class="num">Orders</th>
-                <th class="num">Avg Bill</th>
-                <th class="num">Total Billed</th>
-                <th>Last Order</th>
-              </tr>
-            </thead>
-            <tbody id="customerAnalyticsBody"></tbody>
-          </table>
-        </div>
-
         <h3 style="margin-top:1.25rem;">Saved Invoices &amp; Gross Profit Ledger (Edit / Re-Print / Delete)</h3>
         <div id="invoicesList" class="card-list"></div>
       </section>
@@ -282,6 +342,7 @@
     </nav>
   </div>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
-</html>
+  </html>
+  
