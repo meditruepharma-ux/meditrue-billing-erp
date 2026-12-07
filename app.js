@@ -294,6 +294,7 @@ if (isAdminPage) {
       const hist = getCustomerRateHistory(c.firm, item.productId);
       if (hist) {
         item.customRate = Number(hist.rate);
+        item.discPct = Number(hist.discPct || 0);
       }
     });
     renderBillItemsEditor();
@@ -303,7 +304,7 @@ if (isAdminPage) {
     const banner = document.getElementById("editingInvoiceBanner");
     const btn = document.getElementById("finalizeInvoiceBtn");
     if (invNo) {
-      banner.textContent = `✏️ Editing Existing Invoice: ${invNo} — Change date, items, or rates and click Update below.`;
+      banner.textContent = `✏️ Editing Existing Invoice: ${invNo} — Change date, items, discounts, or rates and click Update below.`;
       banner.classList.remove("hidden");
       btn.textContent = `Update & Save Invoice (${invNo})`;
     } else {
@@ -317,7 +318,9 @@ if (isAdminPage) {
     const rowsHtml = (data.items || []).map((item, idx) => {
       const paidQty = Number(item.qty || 0);
       const freeQty = Number(item.freeQty || 0);
-      const lineTaxable = paidQty * Number(item.customRate);
+      const discPct = Number(item.discPct || 0);
+      const grossLine = paidQty * Number(item.customRate);
+      const lineTaxable = grossLine * (1 - discPct / 100);
       return `
         <tr>
           <td>${idx + 1}</td>
@@ -327,11 +330,25 @@ if (isAdminPage) {
           <td class="num">${freeQty > 0 ? freeQty : "-"}</td>
           <td class="num">₹${Number(item.mrp).toFixed(2)}</td>
           <td class="num">₹${Number(item.customRate).toFixed(2)}</td>
+          <td class="num">${discPct > 0 ? discPct + "%" : "-"}</td>
           <td class="num">${item.gstRate}%</td>
           <td class="num">₹${lineTaxable.toFixed(2)}</td>
         </tr>
       `;
     }).join("");
+
+    const extraDiscPct = Number(data.extraDiscPct || 0);
+    const extraDiscAmt = Number(data.extraDiscAmt || 0);
+    const crNoteAmt = Number(data.crNoteAmt || 0);
+    const drNoteAmt = Number(data.drNoteAmt || 0);
+    const roundOff = Number(data.roundOff || 0);
+
+    const adjRows = [
+      extraDiscAmt > 0 ? `<p style="color:#b91c1c;"><strong>(-) Bill Discount (${extraDiscPct}%):</strong> -₹${extraDiscAmt.toFixed(2)}</p>` : "",
+      crNoteAmt > 0 ? `<p style="color:#b91c1c;"><strong>(-) Credit Note / Scheme Adj:</strong> -₹${crNoteAmt.toFixed(2)}</p>` : "",
+      drNoteAmt > 0 ? `<p style="color:#0f766e;"><strong>(+) Debit Note / Freight / Others:</strong> +₹${drNoteAmt.toFixed(2)}</p>` : "",
+      Math.abs(roundOff) >= 0.005 ? `<p class="muted"><strong>Round Off:</strong> ${roundOff >= 0 ? "+" : ""}₹${roundOff.toFixed(2)}</p>` : ""
+    ].filter(Boolean).join("");
 
     const taxBreakdown = isInterstate
       ? `<p><strong>IGST:</strong> ₹${Number(data.gstTotal).toFixed(2)}</p>`
@@ -361,7 +378,7 @@ if (isAdminPage) {
       </div>
       <table class="inv-table">
         <thead>
-          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">GST</th><th class="num">Taxable</th></tr>
+          <tr><th>#</th><th>Product &amp; Batch</th><th>HSN</th><th class="num">Qty</th><th class="num">Free</th><th class="num">MRP</th><th class="num">Rate</th><th class="num">Disc%</th><th class="num">GST</th><th class="num">Taxable</th></tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
@@ -375,11 +392,12 @@ if (isAdminPage) {
             <span class="muted">Subject to Pune Jurisdiction</span>
           </div>
         </div>
-        <div style="text-align:right; font-size:0.92rem;">
+        <div style="text-align:right; font-size:0.9rem;">
           <p><strong>Taxable Amount:</strong> ₹${Number(data.taxableTotal).toFixed(2)}</p>
           ${taxBreakdown}
+          ${adjRows}
           <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${Number(data.grandTotal).toFixed(2)}</h3>
-          <p style="margin-top:18px; font-size:0.76rem; color:#475569;">For <strong>${SELLER_PROFILE.name}</strong><br>Authorised Signatory</p>
+          <p style="margin-top:16px; font-size:0.76rem; color:#475569;">For <strong>${SELLER_PROFILE.name}</strong><br>Authorised Signatory</p>
         </div>
       </div>
     `;
@@ -586,6 +604,7 @@ if (isAdminPage) {
       const hist = getCustomerRateHistory(firmName, item.productId);
       if (hist) {
         item.customRate = Number(hist.rate);
+        item.discPct = Number(hist.discPct || 0);
       }
     });
     renderBillItemsEditor();
@@ -605,6 +624,7 @@ if (isAdminPage) {
           hsn: it.hsn || "30049099",
           qty: Number(it.qty),
           freeQty: 0,
+          discPct: hist ? Number(hist.discPct || 0) : 0,
           mrp: Number(it.mrp),
           stdPts: Number(it.pts),
           customRate: hist ? Number(hist.rate) : Number(it.pts),
@@ -616,6 +636,9 @@ if (isAdminPage) {
     setEditingBanner(null);
     document.getElementById("billDate").value = todayIsoDate();
     document.getElementById("billInvNo").value = "";
+    document.getElementById("billExtraDiscPct").value = 0;
+    document.getElementById("billCrNote").value = 0;
+    document.getElementById("billDrNote").value = 0;
     document.getElementById("savedPartySelect").value = normalizeFirmKey(order.firm);
     document.getElementById("billFirm").value = order.firm || "";
     document.getElementById("billPhone").value = order.phone || "";
@@ -637,6 +660,7 @@ if (isAdminPage) {
       hsn: it.hsn || "30049099",
       qty: Number(it.qty || 1),
       freeQty: Number(it.freeQty || 0),
+      discPct: Number(it.discPct || 0),
       mrp: Number(it.mrp || 0),
       stdPts: Number(it.stdPts || it.customRate || 0),
       customRate: Number(it.customRate || 0),
@@ -654,6 +678,9 @@ if (isAdminPage) {
     setEditingBanner(inv.invNo);
     document.getElementById("billDate").value = inv.isoDate || todayIsoDate();
     document.getElementById("billInvNo").value = inv.invNo || "";
+    document.getElementById("billExtraDiscPct").value = inv.extraDiscPct || 0;
+    document.getElementById("billCrNote").value = inv.crNoteAmt || 0;
+    document.getElementById("billDrNote").value = inv.drNoteAmt || 0;
     document.getElementById("savedPartySelect").value = normalizeFirmKey(inv.firm);
     document.getElementById("billFirm").value = inv.firm || "";
     document.getElementById("billPhone").value = inv.phone || "";
@@ -693,6 +720,9 @@ if (isAdminPage) {
     setEditingBanner(null);
     document.getElementById("billDate").value = todayIsoDate();
     document.getElementById("billInvNo").value = "";
+    document.getElementById("billExtraDiscPct").value = 0;
+    document.getElementById("billCrNote").value = 0;
+    document.getElementById("billDrNote").value = 0;
     document.getElementById("savedPartySelect").value = "";
     document.getElementById("billFirm").value = "";
     document.getElementById("billPhone").value = "";
@@ -712,7 +742,8 @@ if (isAdminPage) {
 
     activeBillDraft.items.push({
       productId: p.id, name: p.name, pack: p.pack, hsn: p.hsn || "30049099",
-      qty: 1, freeQty: 0, mrp: Number(p.mrp), stdPts: Number(p.pts),
+      qty: 1, freeQty: 0, discPct: hist ? Number(hist.discPct || 0) : 0,
+      mrp: Number(p.mrp), stdPts: Number(p.pts),
       customRate: hist ? Number(hist.rate) : Number(p.pts),
       gstRate: Number(p.gstRate || 5), batch: p.batch || ""
     });
@@ -733,9 +764,11 @@ if (isAdminPage) {
       const minSell = Number(costObj.minSellPrice || 0);
       const paidQty = Number(item.qty || 0);
       const freeQty = Number(item.freeQty || 0);
+      const discPct = Number(item.discPct || 0);
       const totalUnits = paidQty + freeQty;
 
-      const lineRevenue = paidQty * item.customRate;
+      const grossRevenue = paidQty * item.customRate;
+      const lineRevenue = grossRevenue * (1 - discPct / 100);
       const lineTotalCost = totalUnits * unitCost;
       const lineProfit = lineRevenue - lineTotalCost;
       const effectiveRate = totalUnits > 0 ? (lineRevenue / totalUnits) : item.customRate;
@@ -743,14 +776,14 @@ if (isAdminPage) {
 
       const floorAlert = (minSell > 0 && effectiveRate < minSell)
         ? `<div style="background:#fee2e2; color:#991b1b; font-size:0.8rem; font-weight:600; padding:4px 8px; border-radius:5px; margin-top:4px;">
-             ⚠️ Effective Rate with Scheme (₹${effectiveRate.toFixed(2)}/unit) is below Minimum Sell Price (Floor: ₹${minSell.toFixed(2)})
+             ⚠️ Effective Net Rate (₹${effectiveRate.toFixed(2)}/unit after scheme/disc) is below Minimum Sell Price (Floor: ₹${minSell.toFixed(2)})
            </div>`
         : "";
 
       const hist = getCustomerRateHistory(firmName, item.productId);
       const historyNote = hist
         ? `<div style="background:#fef3c7; color:#92400e; font-size:0.8rem; padding:4px 8px; border-radius:5px; margin-top:4px;">
-             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong>${hist.freeQty ? ` (+${hist.freeQty} free)` : ""} on ${hist.date}
+             History for <strong>${hist.firm}</strong>: Last billed at <strong>₹${Number(hist.rate).toFixed(2)}</strong>${hist.freeQty ? ` (+${hist.freeQty} free)` : ""}${hist.discPct ? ` (${hist.discPct}% disc)` : ""} on ${hist.date}
            </div>`
         : "";
 
@@ -762,22 +795,26 @@ if (isAdminPage) {
           </div>
           <div class="muted">
             Cost: ₹${unitCost.toFixed(2)} • Floor: ₹${minSell.toFixed(2)} • Stock: ${costObj.stockQty || 0} •
-            Line Profit (${paidQty}+${freeQty} free): <strong style="color:#0f766e;">₹${lineProfit.toFixed(2)} (${trueMarginPct}% margin)</strong>
+            Line Profit (${paidQty}+${freeQty} free${discPct ? `, -${discPct}%` : ""}): <strong style="color:#0f766e;">₹${lineProfit.toFixed(2)} (${trueMarginPct}% margin)</strong>
           </div>
           ${floorAlert}
           ${historyNote}
-          <div style="display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:8px; margin-top:6px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1.1fr 0.9fr; gap:8px; margin-top:6px;">
             <div>
               <label>Paid Qty *</label>
               <input type="number" min="1" value="${paidQty}" onchange="updateBillItem(${idx}, 'qty', this.value)" />
             </div>
             <div>
-              <label>Free / Scheme Qty</label>
+              <label>Free Qty</label>
               <input type="number" min="0" value="${freeQty}" onchange="updateBillItem(${idx}, 'freeQty', this.value)" />
             </div>
             <div>
-              <label>Billing Rate (₹) *</label>
+              <label>Rate (₹) *</label>
               <input type="number" step="0.01" value="${item.customRate}" onchange="updateBillItem(${idx}, 'customRate', this.value)" />
+            </div>
+            <div>
+              <label>Disc %</label>
+              <input type="number" step="0.1" min="0" max="100" value="${discPct}" onchange="updateBillItem(${idx}, 'discPct', this.value)" />
             </div>
           </div>
         </div>
@@ -804,6 +841,10 @@ if (isAdminPage) {
     const chosenDate = parseIsoDate(document.getElementById("billDate").value);
     const customInvNo = document.getElementById("billInvNo").value.trim().toUpperCase();
 
+    const extraDiscPct = Math.max(0, Number(document.getElementById("billExtraDiscPct")?.value || 0));
+    const crNoteAmt = Math.max(0, Number(document.getElementById("billCrNote")?.value || 0));
+    const drNoteAmt = Math.max(0, Number(document.getElementById("billDrNote")?.value || 0));
+
     if (!firm || !activeBillDraft.items.length) {
       alert("Enter Customer Name and add at least one brand.");
       return;
@@ -813,15 +854,16 @@ if (isAdminPage) {
     const invDate = chosenDate.displayDate;
     const monthKey = chosenDate.monthKey;
 
-    let taxableTotal = 0, gstTotal = 0, totalCost = 0;
+    let rawTaxableTotal = 0, rawGstTotal = 0, totalCost = 0;
     const storedItems = activeBillDraft.items.map(item => {
       const paidQty = Number(item.qty || 0);
       const freeQty = Number(item.freeQty || 0);
-      const lineTaxable = paidQty * item.customRate;
+      const discPct = Number(item.discPct || 0);
+      const lineTaxable = paidQty * item.customRate * (1 - discPct / 100);
       const lineGst = lineTaxable * (item.gstRate / 100);
       const unitCost = Number(privateCostsCache[item.productId]?.purchaseCost || 0);
-      taxableTotal += lineTaxable;
-      gstTotal += lineGst;
+      rawTaxableTotal += lineTaxable;
+      rawGstTotal += lineGst;
       totalCost += unitCost * (paidQty + freeQty);
 
       return {
@@ -831,6 +873,7 @@ if (isAdminPage) {
         hsn: item.hsn || "30049099",
         qty: paidQty,
         freeQty,
+        discPct,
         mrp: Number(item.mrp),
         stdPts: Number(item.stdPts || item.customRate),
         customRate: Number(item.customRate),
@@ -839,8 +882,15 @@ if (isAdminPage) {
       };
     });
 
-    const grandTotal = taxableTotal + gstTotal;
-    const netProfit = taxableTotal - totalCost;
+    const extraDiscAmt = rawTaxableTotal * (extraDiscPct / 100);
+    const taxableTotal = Math.max(0, rawTaxableTotal - extraDiscAmt);
+    const gstFactor = rawTaxableTotal > 0 ? (taxableTotal / rawTaxableTotal) : 1;
+    const gstTotal = rawGstTotal * gstFactor;
+
+    const unroundedGrand = taxableTotal + gstTotal - crNoteAmt + drNoteAmt;
+    const grandTotal = Math.round(unroundedGrand);
+    const roundOff = Number((grandTotal - unroundedGrand).toFixed(2));
+    const netProfit = taxableTotal - crNoteAmt + drNoteAmt - totalCost;
 
     const invoicePayload = {
       invNo,
@@ -854,6 +904,11 @@ if (isAdminPage) {
       stateCode,
       gstin,
       items: storedItems,
+      extraDiscPct,
+      extraDiscAmt,
+      crNoteAmt,
+      drNoteAmt,
+      roundOff,
       taxableTotal,
       gstTotal,
       grandTotal,
@@ -886,7 +941,8 @@ if (isAdminPage) {
       const rateKey = `${firmKey}__${item.productId}`;
       const rateRecord = {
         firm, productId: item.productId, productName: item.name,
-        rate: item.customRate, freeQty: item.freeQty, date: invDate, invNo, updatedAt: serverTimestamp()
+        rate: item.customRate, freeQty: item.freeQty, discPct: item.discPct,
+        date: invDate, invNo, updatedAt: serverTimestamp()
       };
       await setDoc(doc(db, "customer_rates", rateKey), rateRecord);
       customerRatesCache[rateKey] = rateRecord;
