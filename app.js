@@ -37,6 +37,8 @@ let privateCostsCache = {};
 let customerRatesCache = {};
 let savedCustomersCache = {};
 let invoicesCache = [];
+let receiptsCache = [];
+let partyLedgerMap = {};
 let overheadSettings = { rent: 0, salary: 0, field: 0, misc: 0 };
 let cartQty = {};
 let activeBillDraft = { orderId: null, editingInvoiceId: null, originalItems: [], items: [] };
@@ -220,6 +222,10 @@ if (isAdminPage) {
   if (billDateInput && !billDateInput.value) {
     billDateInput.value = todayIsoDate();
   }
+  const rcptDateInput = document.getElementById("rcptDate");
+  if (rcptDateInput && !rcptDateInput.value) {
+    rcptDateInput.value = todayIsoDate();
+  }
 
   document.getElementById("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -267,28 +273,123 @@ if (isAdminPage) {
   document.getElementById("prodCost")?.addEventListener("input", recalcFloorFromTargetMargin);
   document.getElementById("prodTargetMargin")?.addEventListener("change", recalcFloorFromTargetMargin);
 
+  function computePartyLedgers() {
+    partyLedgerMap = {};
+    Object.entries(savedCustomersCache).forEach(([key, c]) => {
+      partyLedgerMap[key] = {
+        key,
+        firm: c.firm,
+        phone: c.phone || "",
+        gstin: c.gstin || "",
+        address: c.address || "",
+        count: 0,
+        billed: 0,
+        paid: 0,
+        balance: 0,
+        lastDate: "-",
+        lastMs: 0
+      };
+    });
+
+    invoicesCache.forEach(inv => {
+      const key = normalizeFirmKey(inv.firm);
+      if (!key) return;
+      if (!partyLedgerMap[key]) {
+        partyLedgerMap[key] = {
+          key, firm: inv.firm, phone: inv.phone || "", gstin: inv.gstin || "", address: inv.address || "",
+          count: 0, billed: 0, paid: 0, balance: 0, lastDate: inv.invDate, lastMs: inv.createdMs || 0
+        };
+      }
+      partyLedgerMap[key].count += 1;
+      partyLedgerMap[key].billed += Number(inv.grandTotal || 0);
+      if ((inv.createdMs || 0) >= partyLedgerMap[key].lastMs) {
+        partyLedgerMap[key].lastMs = inv.createdMs || 0;
+        partyLedgerMap[key].lastDate = inv.invDate;
+      }
+    });
+
+    receiptsCache.forEach(r => {
+      const key = normalizeFirmKey(r.firm);
+      if (!key) return;
+      if (!partyLedgerMap[key]) {
+        partyLedgerMap[key] = {
+          key, firm: r.firm, phone: "", gstin: "", address: "",
+          count: 0, billed: 0, paid: 0, balance: 0, lastDate: r.rcptDate || "-", lastMs: r.createdMs || 0
+        };
+      }
+      partyLedgerMap[key].paid += Number(r.amount || 0);
+    });
+
+    Object.values(partyLedgerMap).forEach(p => {
+      p.balance = Number((p.billed - p.paid).toFixed(2));
+    });
+  }
+
+  function updatePartyLiveBalanceBadge(firmName) {
+    const badge = document.getElementById("partyLiveBalanceBadge");
+    if (!badge) return;
+    const key = normalizeFirmKey(firmName);
+    const entry = partyLedgerMap[key];
+    if (!entry) {
+      badge.style.background = "#e2e8f0";
+      badge.style.color = "#334155";
+      badge.textContent = "Cur Bal: ₹0.00";
+      return;
+    }
+    if (entry.balance > 0.01) {
+      badge.style.background = "#fee2e2";
+      badge.style.color = "#991b1b";
+      badge.textContent = `Cur Bal: ₹${entry.balance.toFixed(2)} Dr`;
+    } else if (entry.balance < -0.01) {
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = `Cur Bal: ₹${Math.abs(entry.balance).toFixed(2)} Cr`;
+    } else {
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = "Cur Bal: ₹0.00 (Settled)";
+    }
+  }
+
   function populateSavedPartiesSelect() {
     const sel = document.getElementById("savedPartySelect");
-    if (!sel) return;
+    const rcptSel = document.getElementById("rcptPartySelect");
     const list = Object.values(savedCustomersCache).sort((a, b) => (a.firm || "").localeCompare(b.firm || ""));
-    sel.innerHTML = `<option value="">-- New Customer / Type Below (${list.length} Saved) --</option>` +
-      list.map(c => {
-        const key = normalizeFirmKey(c.firm);
-        const area = c.address ? ` (${c.address})` : "";
-        const gst = c.gstin ? ` • ${c.gstin}` : "";
-        return `<option value="${key}">${c.firm}${area}${gst}</option>`;
-      }).join("");
+
+    if (sel) {
+      sel.innerHTML = `<option value="">-- New Customer / Type Below (${list.length} Saved) --</option>` +
+        list.map(c => {
+          const key = normalizeFirmKey(c.firm);
+          const bal = partyLedgerMap[key]?.balance || 0;
+          const balTag = bal > 0.01 ? ` [Bal: ₹${bal.toFixed(0)} Dr]` : "";
+          const area = c.address ? ` (${c.address})` : "";
+          return `<option value="${key}">${c.firm}${area}${balTag}</option>`;
+        }).join("");
+    }
+
+    if (rcptSel) {
+      rcptSel.innerHTML = `<option value="">-- Choose Pharmacy / Party --</option>` +
+        list.map(c => {
+          const key = normalizeFirmKey(c.firm);
+          const bal = partyLedgerMap[key]?.balance || 0;
+          return `<option value="${key}">${c.firm} — Cur Bal: ₹${bal.toFixed(2)} Dr</option>`;
+        }).join("");
+    }
   }
 
   document.getElementById("savedPartySelect")?.addEventListener("change", (e) => {
     const key = e.target.value;
-    if (!key || !savedCustomersCache[key]) return;
+    if (!key || !savedCustomersCache[key]) {
+      updatePartyLiveBalanceBadge("");
+      return;
+    }
     const c = savedCustomersCache[key];
     document.getElementById("billFirm").value = c.firm || "";
     document.getElementById("billPhone").value = c.phone || "";
     document.getElementById("billGstin").value = c.gstin || "";
     document.getElementById("billState").value = c.stateCode || "27";
     document.getElementById("billAddress").value = c.address || "";
+    updatePartyLiveBalanceBadge(c.firm);
 
     activeBillDraft.items.forEach(item => {
       const hist = getCustomerRateHistory(c.firm, item.productId);
@@ -354,6 +455,18 @@ if (isAdminPage) {
       ? `<p><strong>IGST:</strong> ₹${Number(data.gstTotal).toFixed(2)}</p>`
       : `<p><strong>CGST:</strong> ₹${(Number(data.gstTotal) / 2).toFixed(2)} &nbsp;|&nbsp; <strong>SGST:</strong> ₹${(Number(data.gstTotal) / 2).toFixed(2)}</p>`;
 
+    const prevBal = Number(data.prevBalance || 0);
+    const paidNow = Number(data.paidNow || 0);
+    const closingBal = Number((prevBal + Number(data.grandTotal) - paidNow).toFixed(2));
+    const ledgerSummaryBox = `
+      <div style="margin-top:8px; padding:6px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:0.8rem; text-align:right;">
+        <span>Prev. Balance: <strong>₹${prevBal.toFixed(2)} Dr</strong></span> &nbsp;|&nbsp;
+        <span>Bill: <strong>₹${Number(data.grandTotal).toFixed(2)}</strong></span> &nbsp;|&nbsp;
+        <span>Paid: <strong style="color:#0f766e;">₹${paidNow.toFixed(2)}</strong></span><br>
+        <span style="color:#991b1b; font-size:0.86rem;"><strong>Net Party Balance: ₹${closingBal.toFixed(2)} ${closingBal >= 0 ? "Dr" : "Cr"}</strong></span>
+      </div>
+    `;
+
     const upiPayUri = encodeURIComponent(
       `upi://pay?pa=${SELLER_PROFILE.upiId}&pn=${encodeURIComponent(SELLER_PROFILE.name)}&am=${Number(data.grandTotal).toFixed(2)}&cu=INR&tn=${encodeURIComponent(data.invNo)}`
     );
@@ -367,7 +480,7 @@ if (isAdminPage) {
           <p style="font-size:0.82rem;"><strong>GSTIN:</strong> ${SELLER_PROFILE.gstin} &nbsp;|&nbsp; <strong>DL No:</strong> ${SELLER_PROFILE.dlNo}</p>
         </div>
         <div style="text-align:right;">
-          <h3>TAX INVOICE</h3>
+          <h3>TAX INVOICE <span style="font-size:0.75rem; background:#e2e8f0; padding:2px 6px; border-radius:4px;">${data.tranType || "Credit"}</span></h3>
           <p style="font-size:0.85rem;"><strong>Invoice No:</strong> ${data.invNo}<br><strong>Date:</strong> ${data.invDate}</p>
         </div>
       </div>
@@ -388,7 +501,7 @@ if (isAdminPage) {
           <div style="font-size:0.78rem; line-height:1.4;">
             <strong style="color:#0f2942; font-size:0.84rem;">Scan &amp; Pay via UPI / GPay</strong><br>
             UPI ID: <strong>${SELLER_PROFILE.upiId}</strong><br>
-            Amount: <strong>₹${Number(data.grandTotal).toFixed(2)}</strong><br>
+            Bill Amount: <strong>₹${Number(data.grandTotal).toFixed(2)}</strong><br>
             <span class="muted">Subject to Pune Jurisdiction</span>
           </div>
         </div>
@@ -397,7 +510,8 @@ if (isAdminPage) {
           ${taxBreakdown}
           ${adjRows}
           <h3 style="margin-top:6px; color:#0f2942;">Grand Total: ₹${Number(data.grandTotal).toFixed(2)}</h3>
-          <p style="margin-top:16px; font-size:0.76rem; color:#475569;">For <strong>${SELLER_PROFILE.name}</strong><br>Authorised Signatory</p>
+          ${ledgerSummaryBox}
+          <p style="margin-top:14px; font-size:0.76rem; color:#475569;">For <strong>${SELLER_PROFILE.name}</strong><br>Authorised Signatory</p>
         </div>
       </div>
     `;
@@ -434,6 +548,14 @@ if (isAdminPage) {
       console.warn("customers collection not readable yet.", e);
     }
 
+    receiptsCache = [];
+    try {
+      const rcptSnap = await getDocs(query(collection(db, "receipts"), orderBy("createdAt", "desc")));
+      receiptsCache = rcptSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.warn("receipts collection not readable yet.", e);
+    }
+
     try {
       const ohSnap = await getDoc(doc(db, "settings", "overheads"));
       if (ohSnap.exists()) {
@@ -457,7 +579,11 @@ if (isAdminPage) {
     populateBillBrandSelect();
     await loadOrders();
     await loadInvoices();
+    computePartyLedgers();
+    renderBreakEvenAndAnalytics();
+    renderReceiptsList();
     populateSavedPartiesSelect();
+    updatePartyLiveBalanceBadge(document.getElementById("billFirm")?.value || "");
   }
 
   function populateBillBrandSelect() {
@@ -600,6 +726,7 @@ if (isAdminPage) {
 
   document.getElementById("billFirm")?.addEventListener("input", () => {
     const firmName = document.getElementById("billFirm").value;
+    updatePartyLiveBalanceBadge(firmName);
     activeBillDraft.items.forEach(item => {
       const hist = getCustomerRateHistory(firmName, item.productId);
       if (hist) {
@@ -636,6 +763,8 @@ if (isAdminPage) {
     setEditingBanner(null);
     document.getElementById("billDate").value = todayIsoDate();
     document.getElementById("billInvNo").value = "";
+    document.getElementById("billTranType").value = "Credit";
+    document.getElementById("billPaidNow").value = 0;
     document.getElementById("billExtraDiscPct").value = 0;
     document.getElementById("billCrNote").value = 0;
     document.getElementById("billDrNote").value = 0;
@@ -645,6 +774,7 @@ if (isAdminPage) {
     document.getElementById("billGstin").value = order.gstin || "";
     document.getElementById("billState").value = order.stateCode || "27";
     document.getElementById("billAddress").value = order.address || "";
+    updatePartyLiveBalanceBadge(order.firm || "");
     renderBillItemsEditor();
     document.querySelector('[data-tab="tab-billing"]').click();
   };
@@ -678,6 +808,8 @@ if (isAdminPage) {
     setEditingBanner(inv.invNo);
     document.getElementById("billDate").value = inv.isoDate || todayIsoDate();
     document.getElementById("billInvNo").value = inv.invNo || "";
+    document.getElementById("billTranType").value = inv.tranType || "Credit";
+    document.getElementById("billPaidNow").value = inv.paidNow || 0;
     document.getElementById("billExtraDiscPct").value = inv.extraDiscPct || 0;
     document.getElementById("billCrNote").value = inv.crNoteAmt || 0;
     document.getElementById("billDrNote").value = inv.drNoteAmt || 0;
@@ -687,6 +819,7 @@ if (isAdminPage) {
     document.getElementById("billGstin").value = inv.gstin || "";
     document.getElementById("billState").value = inv.stateCode || "27";
     document.getElementById("billAddress").value = inv.address || "";
+    updatePartyLiveBalanceBadge(inv.firm || "");
 
     renderBillItemsEditor();
     if (inv.items && inv.items.length) {
@@ -720,6 +853,8 @@ if (isAdminPage) {
     setEditingBanner(null);
     document.getElementById("billDate").value = todayIsoDate();
     document.getElementById("billInvNo").value = "";
+    document.getElementById("billTranType").value = "Credit";
+    document.getElementById("billPaidNow").value = 0;
     document.getElementById("billExtraDiscPct").value = 0;
     document.getElementById("billCrNote").value = 0;
     document.getElementById("billDrNote").value = 0;
@@ -729,6 +864,7 @@ if (isAdminPage) {
     document.getElementById("billGstin").value = "";
     document.getElementById("billState").value = "27";
     document.getElementById("billAddress").value = "";
+    updatePartyLiveBalanceBadge("");
     renderBillItemsEditor();
   });
 
@@ -840,6 +976,7 @@ if (isAdminPage) {
     const address = document.getElementById("billAddress").value.trim();
     const chosenDate = parseIsoDate(document.getElementById("billDate").value);
     const customInvNo = document.getElementById("billInvNo").value.trim().toUpperCase();
+    const tranType = document.getElementById("billTranType")?.value || "Credit";
 
     const extraDiscPct = Math.max(0, Number(document.getElementById("billExtraDiscPct")?.value || 0));
     const crNoteAmt = Math.max(0, Number(document.getElementById("billCrNote")?.value || 0));
@@ -892,6 +1029,18 @@ if (isAdminPage) {
     const roundOff = Number((grandTotal - unroundedGrand).toFixed(2));
     const netProfit = taxableTotal - crNoteAmt + drNoteAmt - totalCost;
 
+    let paidNow = Math.max(0, Number(document.getElementById("billPaidNow")?.value || 0));
+    if (tranType === "Cash" && paidNow === 0) {
+      paidNow = grandTotal;
+      document.getElementById("billPaidNow").value = grandTotal;
+    }
+
+    const firmKey = normalizeFirmKey(firm);
+    const currentPartyBal = Number(partyLedgerMap[firmKey]?.balance || 0);
+    const prevBalance = activeBillDraft.editingInvoiceId
+      ? Number((currentPartyBal - Number(invoicesCache.find(x => x.id === activeBillDraft.editingInvoiceId)?.grandTotal || 0)).toFixed(2))
+      : currentPartyBal;
+
     const invoicePayload = {
       invNo,
       invDate,
@@ -903,6 +1052,9 @@ if (isAdminPage) {
       address,
       stateCode,
       gstin,
+      tranType,
+      paidNow,
+      prevBalance,
       items: storedItems,
       extraDiscPct,
       extraDiscAmt,
@@ -917,7 +1069,6 @@ if (isAdminPage) {
 
     renderInvoicePreviewHtml(invoicePayload);
 
-    const firmKey = normalizeFirmKey(firm);
     const partyProfile = {
       firm, phone, gstin, stateCode, address,
       updatedAt: serverTimestamp()
@@ -970,6 +1121,20 @@ if (isAdminPage) {
         ...invoicePayload,
         createdAt: serverTimestamp()
       });
+
+      // If instant payment was received on a new invoice, record a linked receipt automatically
+      if (paidNow > 0) {
+        await addDoc(collection(db, "receipts"), {
+          firm,
+          rcptDate: invDate,
+          isoDate: chosenDate.iso,
+          createdMs: chosenDate.ms,
+          amount: paidNow,
+          mode: tranType === "Cash" ? "Cash" : "UPI / Cash on Bill",
+          note: `Paid against ${invNo}`,
+          createdAt: serverTimestamp()
+        });
+      }
     }
 
     if (activeBillDraft.orderId) {
@@ -982,6 +1147,61 @@ if (isAdminPage) {
     document.getElementById("savedPartySelect").value = firmKey;
     renderBillItemsEditor();
   });
+
+  // Record Payment Receipt Form (Ledger Tab)
+  document.getElementById("receiptForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const firmKey = document.getElementById("rcptPartySelect").value;
+    const party = savedCustomersCache[firmKey] || partyLedgerMap[firmKey];
+    const amount = Number(document.getElementById("rcptAmount").value || 0);
+    const mode = document.getElementById("rcptMode").value;
+    const note = document.getElementById("rcptNote").value.trim();
+    const chosenDate = parseIsoDate(document.getElementById("rcptDate").value);
+
+    if (!party || amount <= 0) {
+      alert("Select a pharmacy and enter a valid amount.");
+      return;
+    }
+
+    await addDoc(collection(db, "receipts"), {
+      firm: party.firm,
+      rcptDate: chosenDate.displayDate,
+      isoDate: chosenDate.iso,
+      createdMs: chosenDate.ms,
+      amount,
+      mode,
+      note,
+      createdAt: serverTimestamp()
+    });
+
+    document.getElementById("rcptAmount").value = "";
+    document.getElementById("rcptNote").value = "";
+    await loadAdminData();
+  });
+
+  window.deleteReceipt = async (rcptId) => {
+    if (!confirm("Delete this payment receipt and restore the party's due balance?")) return;
+    await deleteDoc(doc(db, "receipts", rcptId));
+    await loadAdminData();
+  };
+
+  function renderReceiptsList() {
+    const el = document.getElementById("receiptsList");
+    if (!el) return;
+    if (!receiptsCache.length) {
+      el.innerHTML = `<p class="muted">No payment receipts recorded yet.</p>`;
+      return;
+    }
+    el.innerHTML = receiptsCache.map(r => `
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <strong style="color:#0f766e;">+₹${Number(r.amount).toFixed(2)}</strong> — ${r.firm} (${r.rcptDate})
+          <div class="muted">${r.mode}${r.note ? " • " + r.note : ""}</div>
+        </div>
+        <button type="button" class="btn-danger" style="padding:0.3rem 0.6rem; font-size:0.78rem;" onclick="deleteReceipt('${r.id}')">Delete</button>
+      </div>
+    `).join("");
+  }
 
   document.getElementById("saveOverheadBtn")?.addEventListener("click", async () => {
     overheadSettings = {
@@ -1036,39 +1256,35 @@ if (isAdminPage) {
       `;
     }
 
-    const custMap = {};
-    invoicesCache.forEach(inv => {
-      const key = normalizeFirmKey(inv.firm);
-      if (!custMap[key]) {
-        custMap[key] = { firm: inv.firm, count: 0, total: 0, lastDate: inv.invDate, lastMs: inv.createdMs || 0 };
-      }
-      custMap[key].count += 1;
-      custMap[key].total += Number(inv.grandTotal || 0);
-      if ((inv.createdMs || 0) >= custMap[key].lastMs) {
-        custMap[key].lastMs = inv.createdMs || 0;
-        custMap[key].lastDate = inv.invDate;
-      }
-    });
+    const custRows = Object.values(partyLedgerMap).sort((a, b) => b.balance - a.balance || b.billed - a.billed);
+    const totalReceivables = custRows.reduce((s, c) => s + Math.max(0, c.balance), 0);
+    const recBadge = document.getElementById("totalMarketReceivablesBadge");
+    if (recBadge) {
+      recBadge.textContent = `Total Receivable: ₹${totalReceivables.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+    }
 
-    const custRows = Object.values(custMap).sort((a, b) => b.total - a.total);
     const custBody = document.getElementById("customerAnalyticsBody");
     if (custBody) {
       if (!custRows.length) {
         custBody.innerHTML = `<tr><td colspan="5" class="muted">No customer billing history yet.</td></tr>`;
       } else {
         custBody.innerHTML = custRows.map(c => {
-          const avg = c.total / c.count;
-          const idle = daysSince(c.lastMs);
-          const overdueTag = (idle !== null && idle >= 30)
-            ? `<br><span style="background:#fee2e2; color:#991b1b; padding:1px 4px; border-radius:4px; font-size:0.7rem;">Follow up (${idle}d)</span>`
-            : "";
+          const cleanPhone = (c.phone || "").replace(/\D/g, "");
+          const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
+          const waText = encodeURIComponent(
+            `Namaste ${c.firm},\n\nGentle payment reminder from *Meditrue Pharmaceuticals, Pune*.\n• Total Billed: ₹${c.billed.toFixed(2)}\n• Paid: ₹${c.paid.toFixed(2)}\n• *Pending Balance: ₹${c.balance.toFixed(2)}*\n\nPay easily via UPI: *${SELLER_PROFILE.upiId}*\nThank you!`
+          );
+          const waBtn = (c.balance > 0 && waPhone)
+            ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" style="background:#16a34a; color:#fff; padding:3px 7px; border-radius:4px; text-decoration:none; font-size:0.72rem; font-weight:600;">WhatsApp</a>`
+            : `<span class="muted" style="font-size:0.72rem;">Settled</span>`;
+
           return `
             <tr>
-              <td><strong>${c.firm}</strong></td>
-              <td class="num">${c.count}</td>
-              <td class="num">₹${avg.toFixed(0)}</td>
-              <td class="num" style="font-weight:600;">₹${c.total.toFixed(0)}</td>
-              <td>${c.lastDate}${overdueTag}</td>
+              <td><strong>${c.firm}</strong><br><small class="muted">Last: ${c.lastDate}</small></td>
+              <td class="num">₹${c.billed.toFixed(0)}</td>
+              <td class="num" style="color:#0f766e;">₹${c.paid.toFixed(0)}</td>
+              <td class="num" style="font-weight:700; color:${c.balance > 0 ? "#b91c1c" : "#0f766e"};">₹${c.balance.toFixed(0)} ${c.balance >= 0 ? "Dr" : "Cr"}</td>
+              <td>${waBtn}</td>
             </tr>
           `;
         }).join("");
@@ -1091,8 +1307,6 @@ if (isAdminPage) {
       }
     });
 
-    renderBreakEvenAndAnalytics();
-
     const el = document.getElementById("invoicesList");
     if (!invoicesCache.length) {
       el.innerHTML = `<p class="muted">No invoices generated yet.</p>`;
@@ -1101,7 +1315,7 @@ if (isAdminPage) {
     el.innerHTML = invoicesCache.map(inv => `
       <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <div>
-          <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate})
+          <strong>${inv.invNo}</strong> — ${inv.firm} (${inv.invDate}) <span class="badge-gst">${inv.tranType || "Credit"}</span>
           <div class="muted">Billed: ₹${Number(inv.grandTotal).toFixed(2)} • <span style="color:#0f766e; font-weight:600;">Gross Profit: ₹${Number(inv.netProfit || 0).toFixed(2)}</span></div>
         </div>
         <div style="display:flex; gap:6px;">
