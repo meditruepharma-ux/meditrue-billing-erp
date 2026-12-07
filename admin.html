@@ -46,10 +46,10 @@
       <section id="tab-billing" class="tab-panel">
         <div class="card no-print">
           <div class="section-head">
-            <h3>Custom Rate &amp; Invoice Builder</h3>
+            <h3 id="billingFormTitle">Custom Rate &amp; Invoice Builder</h3>
             <button id="newManualBillBtn" class="btn-secondary">+ New Direct Bill</button>
           </div>
-          <p class="muted" style="margin-bottom:8px;">Pick a saved party below to auto-fill GSTIN, phone &amp; area—or type a new party once and it saves automatically.</p>
+          <p id="editingInvoiceBanner" class="hidden" style="background:#fef3c7; color:#92400e; padding:6px 10px; border-radius:6px; font-weight:600; margin-bottom:8px;"></p>
 
           <!-- Saved Customer / Party Quick-Select Dropdown -->
           <div style="background:#f0fdfa; border:1px solid #99f6e4; padding:10px; border-radius:8px; margin-bottom:12px;">
@@ -60,6 +60,14 @@
           </div>
 
           <div class="form-grid">
+            <div>
+              <label>Invoice Date (Past / Today / Future) *</label>
+              <input type="date" id="billDate" />
+            </div>
+            <div>
+              <label>Invoice Number (Auto or Custom)</label>
+              <input type="text" id="billInvNo" placeholder="Auto-generated if blank" />
+            </div>
             <div>
               <label>Customer / Pharmacy Name *</label>
               <input type="text" id="billFirm" placeholder="e.g., Pro Life Chemist" />
@@ -103,7 +111,7 @@
           <button onclick="window.print()" class="btn-primary">Print / Save PDF</button>
         </div>
         <div id="invoicePreview" class="invoice-sheet">
-          <p class="muted">Load an incoming order from <strong>Orders</strong> or select/enter a party above, add brands, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
+          <p class="muted">Select a saved party or load an order, set date/items, and tap <strong>Generate &amp; Save GST Invoice</strong>.</p>
         </div>
       </section>
 
@@ -242,7 +250,7 @@
           </table>
         </div>
 
-        <h3 style="margin-top:1.25rem;">Saved Invoices &amp; Gross Profit Ledger</h3>
+        <h3 style="margin-top:1.25rem;">Saved Invoices &amp; Gross Profit Ledger (Edit / Re-Print / Delete)</h3>
         <div id="invoicesList" class="card-list"></div>
       </section>
     </main>
