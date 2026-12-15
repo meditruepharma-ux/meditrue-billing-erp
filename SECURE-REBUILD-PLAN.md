@@ -74,7 +74,7 @@ A separate mobile-first prototype is available under `v2/`:
 
 
 ## Release decision — 15 December 2026
-**NO-GO for live launch.** The automated checks have been added. An earlier run passed before the latest invoice/receipt changes; the latest run is in progress and must pass before the beta can be considered for staging. The beta has not been run end-to-end against a staging Firebase project. Do not deploy these rules or enter real transactions yet.
+**NO-GO for live launch.** GitHub Actions completed successfully on commit b668f703648e852b321602de82dc1429de504e33, including JavaScript syntax and Firestore Emulator security-rule tests. On the current later code snapshot, JavaScript syntax has passed again; the latest repeated rules-test job is still running. The Firestore rules file has not changed since the successful emulator test. The beta has not been run end-to-end against a staging Firebase project. Do not deploy these rules or enter real transactions yet.
 
 ### Mandatory launch blockers
 1. Run and pass the GitHub Actions checks and Firestore rules emulator tests.
