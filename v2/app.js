@@ -52,9 +52,9 @@ function renderAll(){
  if($("receiptCustomer")) $("receiptCustomer").innerHTML=partyOptions;
  renderInvoiceList(); renderReceiptList(); renderPartyLedger(); renderSalesReport();
 }
-$("newProduct").addEventListener("click",()=>{$("productForm").reset();$("productId").value="";$("productForm").classList.remove("hidden");});
+$("newProduct").addEventListener("click",()=>{$("productForm").reset();$("productId").value="";$("productCost").required=true;$("productForm").classList.remove("hidden");});
 $("cancelProduct").addEventListener("click",()=>$("productForm").classList.add("hidden"));
-$("productsBody").addEventListener("click",e=>{const id=e.target.dataset.editProduct;if(!id)return;const p=state.products.find(x=>x.id===id);if(!p)return;$("productId").value=id;$("productName").value=p.name||"";$("productPack").value=p.pack||"";$("productHsn").value=p.hsn||"30049099";$("productGst").value=String(p.gstRate||5);$("productMrp").value=p.mrp||0;$("productPts").value=p.pts||0;$("productMin").value=p.minSell||0;$("productCost").value="";$("productCost").placeholder="Re-enter cost to update";$("productForm").classList.remove("hidden");});
+$("productsBody").addEventListener("click",e=>{const id=e.target.dataset.editProduct;if(!id)return;const p=state.products.find(x=>x.id===id);if(!p)return;$("productId").value=id;$("productName").value=p.name||"";$("productPack").value=p.pack||"";$("productHsn").value=p.hsn||"30049099";$("productGst").value=String(p.gstRate||5);$("productMrp").value=p.mrp||0;$("productPts").value=p.pts||0;$("productMin").value=p.minSell||0;$("productCost").value="";$("productCost").required=false;$("productCost").placeholder="Optional: re-enter cost to update";$("productForm").classList.remove("hidden");});
 $("productForm").addEventListener("submit",async e=>{e.preventDefault();try{
  const existingId=$("productId").value;
  if(!existingId && $("productCost").value==="") throw new Error("Enter the initial purchase cost for this product.");
@@ -80,7 +80,7 @@ $("purchaseForm").addEventListener("submit",async e=>{e.preventDefault();$("purc
  const billedQty=Number($("billedQty").value),freeQty=Number($("freeQty").value),rate=Number($("purchaseRate").value);
  if(!product)throw new Error("Choose a valid product.");
  if(!Number.isInteger(billedQty)||billedQty<1||!Number.isInteger(freeQty)||freeQty<0||!Number.isFinite(rate)||rate<=0)throw new Error("Check quantities and purchase rate.");
- const totalQty=billedQty+freeQty,batchRef=doc(collection(db,"stock_batches")),purchaseRef=doc(collection(db,"purchases")),ledgerRef=doc(collection(db,"stock_ledger")),productRef=doc(db,"products",productId);
+ const expiryKey=expirySortKey($("expiry").value);const currentKey=new Date().getFullYear()*100+(new Date().getMonth()+1);if(expiryKey==="999999"||Number(expiryKey)<currentKey)throw new Error("Do not inward an expired or invalid batch. Enter expiry as MM/YY.");\n const totalQty=billedQty+freeQty,batchRef=doc(collection(db,"stock_batches")),purchaseRef=doc(collection(db,"purchases")),ledgerRef=doc(collection(db,"stock_ledger")),productRef=doc(db,"products",productId);
  const batch=writeBatch(db);
  batch.set(batchRef,{productId,productName:product.name,batchNo:$("batchNo").value.trim().toUpperCase(),expiry:$("expiry").value.trim(),billedQty,freeQty,availableQty:totalQty,rate,supplier:$("supplier").value.trim(),supplierInvoice:$("supplierInvoice").value.trim(),purchaseDate:$("purchaseDate").value,createdAt:serverTimestamp()});
  batch.set(purchaseRef,{supplier:$("supplier").value.trim(),supplierInvoice:$("supplierInvoice").value.trim(),purchaseDate:$("purchaseDate").value,productId,productName:product.name,batchNo:$("batchNo").value.trim().toUpperCase(),expiry:$("expiry").value.trim(),billedQty,freeQty,totalQty,rate,purchaseValue:Number((billedQty*rate).toFixed(2)),createdAt:serverTimestamp()});
@@ -179,11 +179,11 @@ $("invoiceForm").addEventListener("submit",async e=>{
     if(!productSnap.exists())throw new Error("Product no longer exists: "+line.name);
     const batchQuery=query(collection(db,"stock_batches"),where("productId","==",line.productId));
     const batchSnap=await tx.get(batchQuery);
-    const batches=batchSnap.docs.map(d=>({ref:d.ref,id:d.id,...d.data()})).filter(b=>Number(b.availableQty||0)>0).sort((a,b)=>expirySortKey(a.expiry).localeCompare(expirySortKey(b.expiry)));
+    const currentExpiryKey=String(new Date().getFullYear()).padStart(4,"0")+String(new Date().getMonth()+1).padStart(2,"0");\n    const batches=batchSnap.docs.map(d=>({ref:d.ref,id:d.id,...d.data()})).filter(b=>Number(b.availableQty||0)>0&&expirySortKey(b.expiry)!=="999999"&&expirySortKey(b.expiry)>=currentExpiryKey).sort((a,b)=>expirySortKey(a.expiry).localeCompare(expirySortKey(b.expiry)));
     const needed=line.qty+line.freeQty;
     const batchAvailable=batches.reduce((s,b)=>s+Number(b.availableQty||0),0);
     const summaryStock=Number(productSnap.data().stockQty||0);
-    if(batchAvailable<needed)throw new Error("Insufficient batch stock for "+line.name+". Available: "+batchAvailable+", required: "+needed);
+    if(batchAvailable<needed)throw new Error("Insufficient non-expired batch stock for "+line.name+". Available: "+batchAvailable+", required: "+needed+". Expired or invalid-expiry batches are not billable.");
     if(summaryStock<needed)throw new Error("Product stock summary is lower than batch stock needed for "+line.name+". Reconcile opening stock before billing.");
     prepared.push({line,productRef,productSnap,batches});
    }
