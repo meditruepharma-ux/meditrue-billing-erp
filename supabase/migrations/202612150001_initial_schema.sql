@@ -203,6 +203,7 @@ create index if not exists stock_ledger_product_date_idx
 
 -- All business records are private to an explicitly activated administrator.
 alter table public.profiles enable row level security;
+drop policy if exists "profile self read" on public.profiles;
 create policy "profile self read" on public.profiles
   for select to authenticated using (user_id = auth.uid() or public.is_active_admin());
 -- No client insert/update/delete policy for profiles. Bootstrap the first admin
@@ -217,6 +218,7 @@ begin
     'receipts','receipt_allocations','stock_ledger','company_settings','expenses'
   ] loop
     execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists %I on public.%I', t || '_admin_all', t);
     execute format('create policy %I on public.%I for all to authenticated using (public.is_active_admin()) with check (public.is_active_admin())',
       t || '_admin_all', t);
   end loop;
