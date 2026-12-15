@@ -20,7 +20,7 @@
   <main class="shell">
     <section class="welcome"><div><p class="eyebrow">OWNER WORKSPACE</p><h1>Good business starts with clear numbers.</h1><p class="muted">A secure foundation for billing, inventory and customer accounts.</p></div><span class="beta">BETA • TEST DATA ONLY</span></section>
     <nav class="tabs" aria-label="ERP sections">
-      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button><button class="tab" data-page="invoices">Sales invoices</button><button class="tab" data-page="receipts">Receipts</button><button class="tab" data-page="reports">Reports</button>
+      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button><button class="tab" data-page="stock">Batch stock</button><button class="tab" data-page="invoices">Sales invoices</button><button class="tab" data-page="receipts">Receipts</button><button class="tab" data-page="reports">Reports</button>
     </nav>
     <section id="dashboardPage" class="page">
       <div class="metric-grid">
@@ -98,6 +98,10 @@
         <div class="form-actions"><button class="primary" type="submit">Save stock inward</button><span id="purchaseStatus" class="muted"></span></div>
       </form>
       <div class="panel table-wrap"><h3>Recent purchases</h3><table><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Batch</th><th>Qty</th><th>Rate</th></tr></thead><tbody id="purchasesBody"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
+    </section>
+    <section id="stockPage" class="page hidden">
+      <div class="section-head"><div><h2>Batch-wise stock</h2><p class="muted">On-hand quantity by batch and expiry. Expired batches are excluded from sales allocation.</p></div><button class="outline" type="button" id="refreshBatchStock">Refresh</button></div>
+      <div class="panel table-wrap"><table><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th>Billed in</th><th>Free in</th><th>Available</th><th>Purchase rate</th><th>Status</th></tr></thead><tbody id="batchesBody"><tr><td colspan="8">Loading…</td></tr></tbody></table></div>
     </section>
     <footer>Secure beta environment · Do not enter live transactions until validation and deployment are completed.</footer>
   </main>
