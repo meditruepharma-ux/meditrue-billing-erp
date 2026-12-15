@@ -215,7 +215,8 @@ function printInvoicePreview(invoiceId){
  popup.document.close();
 }
 $("invoicesBody").addEventListener("click",e=>{const id=e.target.dataset.printInvoice;if(id)printInvoicePreview(id);});
-\n$("receiptForm").addEventListener("submit",async e=>{
+
+$("receiptForm").addEventListener("submit",async e=>{
  e.preventDefault();$("receiptStatus").textContent="Saving…";
  try{const customer=state.customers.find(x=>x.id===$("receiptCustomer").value),amount=Number($("receiptAmount").value);if(!customer)throw new Error("Choose a saved customer.");if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid receipt amount.");
  const receiptDate=$("receiptDate").value;
