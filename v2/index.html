@@ -20,7 +20,7 @@
   <main class="shell">
     <section class="welcome"><div><p class="eyebrow">OWNER WORKSPACE</p><h1>Good business starts with clear numbers.</h1><p class="muted">A secure foundation for billing, inventory and customer accounts.</p></div><span class="beta">BETA • TEST DATA ONLY</span></section>
     <nav class="tabs" aria-label="ERP sections">
-      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button>
+      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button><button class="tab" data-page="invoices">Sales invoices</button><button class="tab" data-page="receipts">Receipts</button><button class="tab" data-page="reports">Reports</button>
     </nav>
     <section id="dashboardPage" class="page">
       <div class="metric-grid">
@@ -53,6 +53,35 @@
         <div class="form-actions"><button class="primary" type="submit">Save customer</button><button id="cancelCustomer" type="button" class="outline">Cancel</button></div>
       </form>
       <div class="panel table-wrap"><table><thead><tr><th>Party</th><th>Category</th><th>Mobile</th><th>GSTIN</th><th>Area</th></tr></thead><tbody id="customersBody"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+    </section>
+
+    <section id="invoicesPage" class="page hidden">
+      <div class="section-head"><div><h2>Sales invoice</h2><p class="muted">Batch stock is deducted atomically using earliest-expiry-first allocation.</p></div></div>
+      <form id="invoiceForm" class="panel">
+        <div class="form-grid">
+          <label>Invoice date<input id="invoiceDate" type="date" required></label><label>Customer / party<select id="invoiceCustomer" required></select></label>
+          <label>Supply state<select id="invoiceState"><option value="27">Maharashtra</option><option value="OTHER">Outside Maharashtra</option></select></label><label>Amount received now (₹)<input id="invoicePaid" type="number" min="0" step=".01" value="0"></label>
+        </div>
+        <div class="section-head"><h3>Invoice items</h3><button id="addInvoiceItem" class="outline" type="button">Add product</button></div>
+        <div id="invoiceItems" class="invoice-items"></div>
+        <div id="invoiceTotals" class="totals">Add an item to calculate invoice totals.</div>
+        <div class="form-actions"><button class="primary" type="submit">Save invoice & deduct stock</button><span id="invoiceStatus" class="muted"></span></div>
+      </form>
+      <div class="panel table-wrap"><h3>Recent invoices</h3><table><thead><tr><th>Invoice</th><th>Date</th><th>Party</th><th>Taxable</th><th>GST</th><th>Total</th></tr></thead><tbody id="invoicesBody"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
+    </section>
+    <section id="receiptsPage" class="page hidden">
+      <div class="section-head"><div><h2>Payment receipts</h2><p class="muted">Receipts are recorded separately and reflected in the customer ledger.</p></div></div>
+      <form id="receiptForm" class="panel form-grid">
+        <label>Customer / party<select id="receiptCustomer" required></select></label><label>Receipt date<input id="receiptDate" type="date" required></label>
+        <label>Amount received (₹)<input id="receiptAmount" type="number" min=".01" step=".01" required></label><label>Payment mode<select id="receiptMode"><option>UPI / GPay</option><option>Cash</option><option>Cheque</option><option>NEFT / RTGS</option></select></label>
+        <label class="wide">Reference / note<input id="receiptNote" maxlength="160"></label>
+        <div class="form-actions"><button class="primary" type="submit">Save receipt</button><span id="receiptStatus" class="muted"></span></div>
+      </form>
+      <div class="panel table-wrap"><h3>Recent receipts</h3><table><thead><tr><th>Date</th><th>Party</th><th>Amount</th><th>Mode</th><th>Reference</th></tr></thead><tbody id="receiptsBody"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+    </section>
+    <section id="reportsPage" class="page hidden">
+      <div class="section-head"><div><h2>Party outstanding</h2><p class="muted">Calculated from saved invoices less recorded receipts. Opening balances are not included yet.</p></div><button id="refreshReports" class="outline">Refresh</button></div>
+      <div class="panel table-wrap"><table><thead><tr><th>Party</th><th>Total billed</th><th>Total received</th><th>Outstanding</th></tr></thead><tbody id="ledgerBody"></tbody></table></div>
     </section>
     <section id="purchasesPage" class="page hidden">
       <div class="section-head"><div><h2>Stock inward</h2><p class="muted">Each purchase creates a separate batch record. Existing batches are not overwritten.</p></div></div>
