@@ -91,8 +91,12 @@ $("purchaseForm").addEventListener("submit",async e=>{e.preventDefault();$("purc
 
 
 function expirySortKey(value){
- const m=String(value||"").match(/^(\\d{1,2})\\/(\\d{2,4})$/);if(!m)return "999999";
- let year=Number(m[2]);if(year<100)year+=2000;return String(year).padStart(4,"0")+String(Number(m[1])).padStart(2,"0");
+ const parts=String(value||"").split("/");
+ if(parts.length!==2)return "999999";
+ const month=Number(parts[0]);let year=Number(parts[1]);
+ if(!Number.isInteger(month)||month<1||month>12||!Number.isInteger(year))return "999999";
+ if(year<100)year+=2000;
+ return String(year).padStart(4,"0")+String(month).padStart(2,"0");
 }
 function invoiceItemRow(){
  const wrap=document.createElement("div");wrap.className="invoice-item";
