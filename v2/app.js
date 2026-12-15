@@ -12,8 +12,8 @@ document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>show
 function fail(error){console.error(error);throw new Error(error?.message||"Database request failed.");}
 async function rows(table,select="*"){const {data,error}=await supabase.from(table).select(select);if(error)fail(error);return data||[];}
 async function refreshAll(){
- const [products,customers,purchases,invoices,receipts,batches,costs,settings,items,allocs]=await Promise.all([
-  rows("products"),rows("customers"),rows("purchases"),rows("invoices"),rows("receipts"),rows("stock_batches"),rows("product_costs"),rows("company_settings"),rows("invoice_items"),rows("receipt_allocations")
+ const [products,customers,purchases,purchaseItems,invoices,receipts,batches,costs,settings,items,allocs]=await Promise.all([
+  rows("products"),rows("customers"),rows("purchases"),rows("purchase_items"),rows("invoices"),rows("receipts"),rows("stock_batches"),rows("product_costs"),rows("company_settings"),rows("invoice_items"),rows("receipt_allocations")
  ]);
  state.products=products;state.customers=customers;state.purchases=purchases.map(p=>({...p,lines:purchaseItems.filter(x=>x.purchase_id===p.id)}));state.batches=batches;state.costs=Object.fromEntries(costs.map(x=>[x.product_id,x.purchase_cost]));
  state.settings=settings;state.invoices=invoices.map(i=>({...i,invoiceNo:i.invoice_no,invoiceDate:i.invoice_date,customerId:i.customer_id,firm:i.firm_snapshot,taxableTotal:i.taxable_total,gstTotal:i.gst_total,grandTotal:i.grand_total,grossProfit:i.gross_profit,items:items.filter(x=>x.invoice_id===i.id).map(x=>({productId:x.product_id,name:x.product_name_snapshot,qty:x.qty,freeQty:x.free_qty,rate:x.rate,taxable:x.taxable,gstRate:x.gst_rate,gstAmount:x.gst_amount,grossProfit:x.gross_profit,hsn:state.products.find(p=>p.id===x.product_id)?.hsn||""}))}));
