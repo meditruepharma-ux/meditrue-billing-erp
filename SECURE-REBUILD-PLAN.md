@@ -53,7 +53,8 @@ A separate mobile-first prototype is available under `v2/`:
 - Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one batch write.
 - Sales invoice workflow with atomic transaction, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
 - Receipts with FIFO allocation to open invoices (new receipts), plus a party outstanding view.
-- Escaped rendering for user-entered values.\n- Invoice print preview with an explicit NOT A VALID TAX INVOICE warning until seller details and statutory fields are configured.
+- Escaped rendering for user-entered values.
+- Invoice print preview with an explicit NOT A VALID TAX INVOICE warning until seller details and statutory fields are configured.
 - Product editing no longer requires re-entering an unchanged private cost.
 - Expired/invalid-expiry batches are blocked from inward and excluded from sales allocation.
 - Added GitHub Actions checks for JavaScript syntax and Firestore rules emulator tests.
