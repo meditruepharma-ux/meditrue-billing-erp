@@ -51,7 +51,8 @@ A separate mobile-first prototype is available under `v2/`:
 - The beta requires a local, ignored Firebase configuration file; no production Firebase project is hardcoded into the beta.
 - Product master with private purchase-cost collection.
 - Customer master.
-- Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one batch write.
+- Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one Firestore transaction with a fresh stock read.
+- Seller business-profile settings for the invoice preview.
 - Batch-wise stock screen with expiry visibility.
 - Sales invoice workflow with atomic transaction, financial-year invoice sequence, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
 - Receipts with FIFO allocation to open invoices (new receipts), plus a party outstanding view.
