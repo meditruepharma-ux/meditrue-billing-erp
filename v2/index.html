@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123b52"><title>Meditrue ERP — Secure Beta</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div id="loginView" class="login-wrap">
+  <form id="loginForm" class="login-card">
+    <div class="brand-mark">M</div><p class="eyebrow">MEDITRUE PHARMACEUTICALS</p>
+    <h1>Owner ERP</h1><p class="muted">Secure administration portal</p>
+    <label>Email address<input id="email" type="email" autocomplete="username" required></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">Sign in securely</button><p id="loginError" class="error" role="alert"></p>
+  </form>
+</div>
+<div id="appView" class="hidden">
+  <header class="topbar"><div><div class="eyebrow">MEDITRUE PHARMACEUTICALS</div><strong>Business Management</strong></div><div class="user-tools"><span id="userEmail"></span><button id="logout" class="outline">Sign out</button></div></header>
+  <main class="shell">
+    <section class="welcome"><div><p class="eyebrow">OWNER WORKSPACE</p><h1>Good business starts with clear numbers.</h1><p class="muted">A secure foundation for billing, inventory and customer accounts.</p></div><span class="beta">BETA • TEST DATA ONLY</span></section>
+    <nav class="tabs" aria-label="ERP sections">
+      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button>
+    </nav>
+    <section id="dashboardPage" class="page">
+      <div class="metric-grid">
+        <article class="metric"><span>Products</span><strong id="metricProducts">—</strong><small>Active product records</small></article>
+        <article class="metric"><span>Customers</span><strong id="metricCustomers">—</strong><small>Saved parties</small></article>
+        <article class="metric"><span>Stock units</span><strong id="metricStock">—</strong><small>Across recorded batches</small></article>
+        <article class="metric"><span>Purchases</span><strong id="metricPurchases">—</strong><small>Recorded inward entries</small></article>
+      </div>
+      <article class="panel"><h2>Build status</h2><p>This beta currently provides secure sign-in, product and customer masters, and batch-based stock inward. Sales invoicing, receipt allocation, returns, GST exports and management reports must be completed and tested before operational use.</p></article>
+    </section>
+    <section id="productsPage" class="page hidden">
+      <div class="section-head"><div><h2>Product master</h2><p class="muted">Public selling details and private cost are stored separately.</p></div><button id="newProduct" class="primary">Add product</button></div>
+      <form id="productForm" class="panel form-grid hidden">
+        <input id="productId" type="hidden">
+        <label>Brand name<input id="productName" required maxlength="120"></label><label>Pack size<input id="productPack" required maxlength="80"></label>
+        <label>HSN code<input id="productHsn" value="30049099" required></label><label>GST rate<select id="productGst"><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option></select></label>
+        <label>MRP (₹)<input id="productMrp" type="number" min="0" step=".01" required></label><label>Standard PTR/PTS (₹)<input id="productPts" type="number" min="0" step=".01" required></label>
+        <label>Purchase cost (private, ₹)<input id="productCost" type="number" min="0" step=".01" required></label><label>Minimum sell rate (₹)<input id="productMin" type="number" min="0" step=".01" required></label>
+        <div class="form-actions"><button class="primary" type="submit">Save product</button><button id="cancelProduct" type="button" class="outline">Cancel</button></div>
+      </form>
+      <div class="panel table-wrap"><table><thead><tr><th>Brand</th><th>Pack</th><th>GST</th><th>MRP</th><th>PTR/PTS</th><th>Stock</th><th></th></tr></thead><tbody id="productsBody"><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
+    </section>
+    <section id="customersPage" class="page hidden">
+      <div class="section-head"><div><h2>Customers & parties</h2><p class="muted">Doctors, medical shops and hospitals.</p></div><button id="newCustomer" class="primary">Add customer</button></div>
+      <form id="customerForm" class="panel form-grid hidden">
+        <input id="customerId" type="hidden">
+        <label>Party / firm name<input id="customerFirm" required maxlength="140"></label><label>Category<select id="customerCategory"><option>Doctor</option><option>Medical shop</option><option>Hospital</option><option>Other</option></select></label>
+        <label>Mobile<input id="customerPhone" inputmode="tel" maxlength="15"></label><label>GSTIN<input id="customerGstin" maxlength="15"></label>
+        <label class="wide">Address / area<input id="customerAddress" maxlength="250"></label>
+        <div class="form-actions"><button class="primary" type="submit">Save customer</button><button id="cancelCustomer" type="button" class="outline">Cancel</button></div>
+      </form>
+      <div class="panel table-wrap"><table><thead><tr><th>Party</th><th>Category</th><th>Mobile</th><th>GSTIN</th><th>Area</th></tr></thead><tbody id="customersBody"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+    </section>
+    <section id="purchasesPage" class="page hidden">
+      <div class="section-head"><div><h2>Stock inward</h2><p class="muted">Each purchase creates a separate batch record. Existing batches are not overwritten.</p></div></div>
+      <form id="purchaseForm" class="panel form-grid">
+        <label>Supplier / manufacturer<input id="supplier" required maxlength="140"></label><label>Supplier invoice / challan<input id="supplierInvoice" required maxlength="80"></label>
+        <label>Purchase date<input id="purchaseDate" type="date" required></label><label>Product<select id="purchaseProduct" required></select></label>
+        <label>Batch number<input id="batchNo" required maxlength="80"></label><label>Expiry (MM/YY)<input id="expiry" required placeholder="MM/YY" pattern="(0[1-9]|1[0-2])/[0-9]{2}"></label>
+        <label>Billed quantity<input id="billedQty" type="number" min="1" step="1" required></label><label>Free quantity<input id="freeQty" type="number" min="0" step="1" value="0" required></label>
+        <label>Net purchase rate / unit (₹)<input id="purchaseRate" type="number" min="0" step=".01" required></label>
+        <div class="form-actions"><button class="primary" type="submit">Save stock inward</button><span id="purchaseStatus" class="muted"></span></div>
+      </form>
+      <div class="panel table-wrap"><h3>Recent purchases</h3><table><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Batch</th><th>Qty</th><th>Rate</th></tr></thead><tbody id="purchasesBody"><tr><td colspan="6">Loading…</td></tr></tbody></table></div>
+    </section>
+    <footer>Secure beta environment · Do not enter live transactions until validation and deployment are completed.</footer>
+  </main>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script type="module" src="./app.js"></script>
+</body></html>
