@@ -1,0 +1,32 @@
+name: Validate Meditrue ERP
+on:
+  pull_request:
+  push:
+    branches: [main, meditrue-secure-foundation]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check v2/app.js
+      - name: Check patch whitespace
+        run: git diff --check
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - name: Run Firestore rules emulator tests
+        run: npx firebase emulators:exec --only firestore --project demo-meditrue-erp "npm run test:rules"
