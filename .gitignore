@@ -1,6 +1,5 @@
 node_modules/
 v2/firebase-config.js
-v2/supabase-config.js
 .env
 .env.*
 .DS_Store
