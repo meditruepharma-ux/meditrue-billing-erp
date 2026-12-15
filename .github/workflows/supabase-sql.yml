@@ -1,0 +1,52 @@
+name: Supabase SQL validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  postgres-migrations-and-rpcs:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: meditrue_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d meditrue_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: meditrue_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare minimal Supabase Auth compatibility shim
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          grant usage on schema public to anon, authenticated;
+          create schema auth;
+          grant usage on schema auth to anon, authenticated;
+          create table auth.users (id uuid primary key);
+          create function auth.uid() returns uuid
+            language sql stable
+            as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+          grant execute on function auth.uid() to anon, authenticated;
+          SQL
+      - name: Apply initial schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612150001_initial_schema.sql
+      - name: Apply transactional RPCs
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612150002_transactional_rpcs.sql
+      - name: Run RLS and business workflow smoke tests
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/transactional_rpcs_smoke.sql
