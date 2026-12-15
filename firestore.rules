@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/user_roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == "admin"
+        && get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.active == true;
+    }
+
+    // Public order portal may read only deliberately sanitized catalog records.
+    // Never put purchase cost, margin, customer-specific rates or internal stock here.
+    match /public_catalog/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Role assignments are provisioned by the project owner in Firebase Console
+    // or trusted Admin SDK code. A client must never grant itself a role.
+    match /user_roles/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if false;
+    }
+
+    // All operational and financial records are restricted to active admins.
+    match /products/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /product_costs/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /customer_rates/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /customers/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /receipts/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /purchases/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /settings/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /orders/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /invoices/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Deny access to every collection not explicitly listed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
