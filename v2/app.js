@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, serverTimestamp, writeBatch, query, where, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // Firebase web configuration identifies the project; access is enforced by Authentication and Firestore Rules.
 const firebaseConfig = {
@@ -15,7 +15,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const state = { user:null, products:[], customers:[], purchases:[] };
+const state = { user:null, products:[], customers:[], purchases:[], invoices:[], receipts:[] };
 const money = n => "₹" + Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600);}
@@ -35,7 +35,7 @@ onAuthStateChanged(auth,async user=>{
 });
 async function readAll(name){const snap=await getDocs(collection(db,name));return snap.docs.map(d=>({id:d.id,...d.data()}));}
 async function refreshAll(){
- [state.products,state.customers,state.purchases]=await Promise.all([readAll("products"),readAll("customers"),readAll("purchases")]);
+ [state.products,state.customers,state.purchases,state.invoices,state.receipts]=await Promise.all([readAll("products"),readAll("customers"),readAll("purchases"),readAll("invoices"),readAll("receipts")]);
  renderAll();
 }
 function renderAll(){
@@ -47,6 +47,10 @@ function renderAll(){
  $("customersBody").innerHTML=state.customers.map(c=>'<tr><td><strong>'+esc(c.firm)+'</strong></td><td>'+esc(c.category)+'</td><td>'+esc(c.phone)+'</td><td>'+esc(c.gstin)+'</td><td>'+esc(c.address)+'</td></tr>').join("")||'<tr><td colspan="5">No customers added yet.</td></tr>';
  $("purchasesBody").innerHTML=state.purchases.slice().sort((a,b)=>(b.purchaseDate||"").localeCompare(a.purchaseDate||"")).slice(0,30).map(p=>'<tr><td>'+esc(p.purchaseDate)+'</td><td>'+esc(p.supplier)+'</td><td>'+esc(p.productName)+'</td><td>'+esc(p.batchNo)+'</td><td>'+Number(p.totalQty||0)+'</td><td>'+money(p.rate)+'</td></tr>').join("")||'<tr><td colspan="6">No purchases recorded yet.</td></tr>';
  $("purchaseProduct").innerHTML='<option value="">Choose product</option>'+state.products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' — '+esc(p.pack)+'</option>').join("");
+ const partyOptions='<option value="">Choose customer / party</option>'+state.customers.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.firm)+'</option>').join("");
+ if($("invoiceCustomer")) $("invoiceCustomer").innerHTML=partyOptions;
+ if($("receiptCustomer")) $("receiptCustomer").innerHTML=partyOptions;
+ renderInvoiceList(); renderReceiptList(); renderPartyLedger();
 }
 $("newProduct").addEventListener("click",()=>{$("productForm").reset();$("productId").value="";$("productForm").classList.remove("hidden");});
 $("cancelProduct").addEventListener("click",()=>$("productForm").classList.add("hidden"));
@@ -84,3 +88,97 @@ $("purchaseForm").addEventListener("submit",async e=>{e.preventDefault();$("purc
  batch.update(productRef,{stockQty:Number(product.stockQty||0)+totalQty,updatedAt:serverTimestamp()});
  await batch.commit();$("purchaseForm").reset();$("purchaseDate").value=new Date().toISOString().slice(0,10);$("purchaseStatus").textContent="";await refreshAll();toast("Stock inward saved with a separate batch record.");
  }catch(err){$("purchaseStatus").textContent=err.message||"Save failed";console.error(err);}});
+
+
+function expirySortKey(value){
+ const m=String(value||"").match(/^(\\d{1,2})\\/(\\d{2,4})$/);if(!m)return "999999";
+ let year=Number(m[2]);if(year<100)year+=2000;return String(year).padStart(4,"0")+String(Number(m[1])).padStart(2,"0");
+}
+function invoiceItemRow(){
+ const wrap=document.createElement("div");wrap.className="invoice-item";
+ wrap.innerHTML='<label>Product<select class="line-product" required><option value="">Choose product</option>'+state.products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+esc(p.pack)+')</option>').join("")+'</select></label><label>Qty<input class="line-qty" type="number" min="1" step="1" value="1" required></label><label>Free<input class="line-free" type="number" min="0" step="1" value="0"></label><label>Rate ₹<input class="line-rate" type="number" min="0" step=".01" required></label><label>Discount %<input class="line-discount" type="number" min="0" max="100" step=".01" value="0"></label><button type="button" class="remove-line outline" aria-label="Remove item">Remove</button>';
+ const product=wrap.querySelector(".line-product");
+ product.addEventListener("change",()=>{const p=state.products.find(x=>x.id===product.value);wrap.querySelector(".line-rate").value=p?Number(p.pts||0).toFixed(2):"";calculateInvoice();});
+ wrap.querySelectorAll("input").forEach(el=>el.addEventListener("input",calculateInvoice));
+ wrap.querySelector(".remove-line").addEventListener("click",()=>{wrap.remove();calculateInvoice();});
+ $("invoiceItems").appendChild(wrap);calculateInvoice();
+}
+function getInvoiceLines(){
+ return [...document.querySelectorAll(".invoice-item")].map(row=>{
+  const product=state.products.find(p=>p.id===row.querySelector(".line-product").value);
+  return {product,productId:product?.id||"",name:product?.name||"",pack:product?.pack||"",qty:Number(row.querySelector(".line-qty").value),freeQty:Number(row.querySelector(".line-free").value),rate:Number(row.querySelector(".line-rate").value),discPct:Number(row.querySelector(".line-discount").value),gstRate:Number(product?.gstRate||5)};
+ }).filter(x=>x.productId);
+}
+function calculateInvoice(){
+ const lines=getInvoiceLines();let taxable=0,gst=0;
+ lines.forEach(x=>{const base=x.qty*x.rate*(1-x.discPct/100);taxable+=base;gst+=base*x.gstRate/100;});
+ const interstate=$("invoiceState")?.value==="OTHER";
+ $("invoiceTotals").innerHTML='<div>Taxable value <strong>'+money(taxable)+'</strong></div><div>'+(interstate?'IGST':'CGST + SGST')+' <strong>'+money(gst)+'</strong></div><div class="grand-total">Invoice total <strong>'+money(taxable+gst)+'</strong></div>';
+ return {lines,taxable,gst,total:taxable+gst};
+}
+function renderInvoiceList(){
+ const rows=state.invoices.slice().sort((a,b)=>(b.invoiceDate||"").localeCompare(a.invoiceDate||"")).slice(0,40);
+ $("invoicesBody").innerHTML=rows.map(x=>'<tr><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.invoiceDate)+'</td><td>'+esc(x.firm)+'</td><td>'+money(x.taxableTotal)+'</td><td>'+money(x.gstTotal)+'</td><td><strong>'+money(x.grandTotal)+'</strong></td></tr>').join("")||'<tr><td colspan="6">No invoices recorded yet.</td></tr>';
+}
+function renderReceiptList(){
+ const rows=state.receipts.slice().sort((a,b)=>(b.receiptDate||"").localeCompare(a.receiptDate||"")).slice(0,40);
+ $("receiptsBody").innerHTML=rows.map(x=>'<tr><td>'+esc(x.receiptDate)+'</td><td>'+esc(x.firm)+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.mode)+'</td><td>'+esc(x.note)+'</td></tr>').join("")||'<tr><td colspan="5">No receipts recorded yet.</td></tr>';
+}
+function renderPartyLedger(){
+ const totals={};
+ state.customers.forEach(c=>totals[c.id]={firm:c.firm,billed:0,paid:0});
+ state.invoices.forEach(x=>{if(!totals[x.customerId])totals[x.customerId]={firm:x.firm,billed:0,paid:0};totals[x.customerId].billed+=Number(x.grandTotal||0);});
+ state.receipts.forEach(x=>{if(!totals[x.customerId])totals[x.customerId]={firm:x.firm,billed:0,paid:0};totals[x.customerId].paid+=Number(x.amount||0);});
+ $("ledgerBody").innerHTML=Object.values(totals).sort((a,b)=>a.firm.localeCompare(b.firm)).map(x=>'<tr><td>'+esc(x.firm)+'</td><td>'+money(x.billed)+'</td><td>'+money(x.paid)+'</td><td><strong>'+money(x.billed-x.paid)+'</strong></td></tr>').join("")||'<tr><td colspan="4">No customer ledger data yet.</td></tr>';
+}
+$("invoiceDate").value=new Date().toISOString().slice(0,10);
+$("receiptDate").value=new Date().toISOString().slice(0,10);
+$("addInvoiceItem").addEventListener("click",invoiceItemRow);
+$("invoiceState").addEventListener("change",calculateInvoice);
+$("refreshReports").addEventListener("click",refreshAll);
+$("invoiceForm").addEventListener("submit",async e=>{
+ e.preventDefault();$("invoiceStatus").textContent="Checking batches and saving…";
+ try{
+  const customer=state.customers.find(x=>x.id===$("invoiceCustomer").value);
+  const calc=calculateInvoice(),paidNow=Number($("invoicePaid").value||0);
+  if(!customer)throw new Error("Choose a saved customer.");
+  if(!calc.lines.length)throw new Error("Add at least one product.");
+  if(new Set(calc.lines.map(x=>x.productId)).size!==calc.lines.length)throw new Error("Add each product only once per invoice.");
+  if(calc.lines.some(x=>!Number.isInteger(x.qty)||x.qty<1||!Number.isInteger(x.freeQty)||x.freeQty<0||!Number.isFinite(x.rate)||x.rate<0||!Number.isFinite(x.discPct)||x.discPct<0||x.discPct>100))throw new Error("Check item quantities, rates and discounts.");
+  if(!Number.isFinite(paidNow)||paidNow<0||paidNow>calc.total+0.01)throw new Error("Amount received must be between zero and invoice total.");
+  const invoiceRef=doc(collection(db,"invoices"));
+  const invoiceNo="MT-"+$("invoiceDate").value.replaceAll("-","")+"-"+invoiceRef.id.slice(0,6).toUpperCase();
+  await runTransaction(db,async tx=>{
+   const prepared=[];
+   for(const line of calc.lines){
+    const productRef=doc(db,"products",line.productId);
+    const productSnap=await tx.get(productRef);
+    if(!productSnap.exists())throw new Error("Product no longer exists: "+line.name);
+    const batchQuery=query(collection(db,"stock_batches"),where("productId","==",line.productId));
+    const batchSnap=await tx.get(batchQuery);
+    const batches=batchSnap.docs.map(d=>({ref:d.ref,id:d.id,...d.data()})).filter(b=>Number(b.availableQty||0)>0).sort((a,b)=>expirySortKey(a.expiry).localeCompare(expirySortKey(b.expiry)));
+    const needed=line.qty+line.freeQty;
+    if(batches.reduce((s,b)=>s+Number(b.availableQty||0),0)<needed)throw new Error("Insufficient batch stock for "+line.name+". Available: "+batches.reduce((s,b)=>s+Number(b.availableQty||0),0)+", required: "+needed);
+    prepared.push({line,productRef,productSnap,batches});
+   }
+   for(const item of prepared){
+    let remaining=item.line.qty+item.line.freeQty,allocations=[];
+    for(const b of item.batches){if(!remaining)break;const take=Math.min(remaining,Number(b.availableQty));if(take>0){allocations.push({batchId:b.id,batchNo:b.batchNo,expiry:b.expiry,quantity:take,rate:b.rate});tx.update(b.ref,{availableQty:Number(b.availableQty)-take,updatedAt:serverTimestamp()});remaining-=take;}}
+    tx.update(item.productRef,{stockQty:Math.max(0,Number(item.productSnap.data().stockQty||0)-(item.line.qty+item.line.freeQty)),updatedAt:serverTimestamp()});
+    const ledgerRef=doc(collection(db,"stock_ledger"));
+    tx.set(ledgerRef,{productId:item.line.productId,productName:item.line.name,type:"SALE_OUT",quantity:-(item.line.qty+item.line.freeQty),allocations,referenceId:invoiceRef.id,createdAt:serverTimestamp()});
+    item.line.allocations=allocations;
+   }
+   tx.set(invoiceRef,{invoiceNo,invoiceDate:$("invoiceDate").value,customerId:customer.id,firm:customer.firm,phone:customer.phone||"",gstin:customer.gstin||"",address:customer.address||"",stateCode:$("invoiceState").value,items:calc.lines.map(x=>({productId:x.productId,name:x.name,pack:x.pack,qty:x.qty,freeQty:x.freeQty,rate:x.rate,discPct:x.discPct,gstRate:x.gstRate,taxable:Number((x.qty*x.rate*(1-x.discPct/100)).toFixed(2)),allocations:x.allocations})),taxableTotal:Number(calc.taxable.toFixed(2)),gstTotal:Number(calc.gst.toFixed(2)),grandTotal:Number(calc.total.toFixed(2)),paidNow:Number(paidNow.toFixed(2)),createdAt:serverTimestamp()});
+   if(paidNow>0){const receiptRef=doc(collection(db,"receipts"));tx.set(receiptRef,{customerId:customer.id,firm:customer.firm,amount:Number(paidNow.toFixed(2)),receiptDate:$("invoiceDate").value,mode:"Received with invoice",note:"Against "+invoiceNo,invoiceId:invoiceRef.id,createdAt:serverTimestamp()});}
+  });
+  $("invoiceForm").reset();$("invoiceItems").innerHTML="";$("invoiceDate").value=new Date().toISOString().slice(0,10);$("invoicePaid").value="0";$("invoiceTotals").textContent="Add an item to calculate invoice totals.";await refreshAll();$("invoiceStatus").textContent="";toast("Invoice "+invoiceNo+" saved; batch stock deducted.");
+ }catch(err){$("invoiceStatus").textContent=err.message||"Invoice save failed";console.error(err);}
+});
+$("receiptForm").addEventListener("submit",async e=>{
+ e.preventDefault();$("receiptStatus").textContent="Saving…";
+ try{const customer=state.customers.find(x=>x.id===$("receiptCustomer").value),amount=Number($("receiptAmount").value);if(!customer)throw new Error("Choose a saved customer.");if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid receipt amount.");
+ await addDoc(collection(db,"receipts"),{customerId:customer.id,firm:customer.firm,amount:Number(amount.toFixed(2)),receiptDate:$("receiptDate").value,mode:$("receiptMode").value,note:$("receiptNote").value.trim(),createdAt:serverTimestamp()});
+ $("receiptForm").reset();$("receiptDate").value=new Date().toISOString().slice(0,10);$("receiptStatus").textContent="";await refreshAll();toast("Receipt saved.");
+ }catch(err){$("receiptStatus").textContent=err.message||"Receipt save failed";console.error(err);}
+});
