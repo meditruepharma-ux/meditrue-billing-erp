@@ -20,7 +20,7 @@
   <main class="shell">
     <section class="welcome"><div><p class="eyebrow">OWNER WORKSPACE</p><h1>Good business starts with clear numbers.</h1><p class="muted">A secure foundation for billing, inventory and customer accounts.</p></div><span class="beta">BETA • TEST DATA ONLY</span></section>
     <nav class="tabs" aria-label="ERP sections">
-      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button><button class="tab" data-page="stock">Batch stock</button><button class="tab" data-page="invoices">Sales invoices</button><button class="tab" data-page="receipts">Receipts</button><button class="tab" data-page="reports">Reports</button>
+      <button class="tab active" data-page="dashboard">Overview</button><button class="tab" data-page="products">Products</button><button class="tab" data-page="customers">Customers</button><button class="tab" data-page="purchases">Stock inward</button><button class="tab" data-page="stock">Batch stock</button><button class="tab" data-page="invoices">Sales invoices</button><button class="tab" data-page="receipts">Receipts</button><button class="tab" data-page="reports">Reports</button><button class="tab" data-page="settings">Business profile</button>
     </nav>
     <section id="dashboardPage" class="page">
       <div class="metric-grid">
@@ -102,6 +102,21 @@
     <section id="stockPage" class="page hidden">
       <div class="section-head"><div><h2>Batch-wise stock</h2><p class="muted">On-hand quantity by batch and expiry. Expired batches are excluded from sales allocation.</p></div><button class="outline" type="button" id="refreshBatchStock">Refresh</button></div>
       <div class="panel table-wrap"><table><thead><tr><th>Product</th><th>Batch</th><th>Expiry</th><th>Billed in</th><th>Free in</th><th>Available</th><th>Purchase rate</th><th>Status</th></tr></thead><tbody id="batchesBody"><tr><td colspan="8">Loading…</td></tr></tbody></table></div>
+    </section>
+    <section id="settingsPage" class="page hidden">
+      <div class="section-head"><div><h2>Business profile</h2><p class="muted">Enter registered seller details for the invoice preview. Verify all fields with your accountant.</p></div></div>
+      <form id="companySettingsForm" class="panel form-grid">
+        <label>Legal business name<input id="sellerLegalName" maxlength="160" required></label>
+        <label>Seller GSTIN<input id="sellerGstin" maxlength="15"></label>
+        <label class="wide">Registered address<textarea id="sellerAddress" maxlength="500" rows="3" required></textarea></label>
+        <label>State<input id="sellerState" maxlength="80" required></label>
+        <label>State code<input id="sellerStateCode" maxlength="2" required></label>
+        <label>Business phone<input id="sellerPhone" maxlength="20"></label>
+        <label>Business email<input id="sellerEmail" type="email" maxlength="120"></label>
+        <label class="wide">Drug licence number(s)<input id="sellerDrugLicence" maxlength="160"></label>
+        <label class="wide">Invoice terms / footer<textarea id="invoiceTerms" maxlength="500" rows="2"></textarea></label>
+        <div class="form-actions"><button class="primary" type="submit">Save business profile</button></div>
+      </form>
     </section>
     <footer>Secure beta environment · Do not enter live transactions until validation and deployment are completed.</footer>
   </main>
