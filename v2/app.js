@@ -180,7 +180,8 @@ $("invoiceForm").addEventListener("submit",async e=>{
     if(!productSnap.exists())throw new Error("Product no longer exists: "+line.name);
     const batchQuery=query(collection(db,"stock_batches"),where("productId","==",line.productId));
     const batchSnap=await tx.get(batchQuery);
-    const currentExpiryKey=String(new Date().getFullYear()).padStart(4,"0")+String(new Date().getMonth()+1).padStart(2,"0");\n    const batches=batchSnap.docs.map(d=>({ref:d.ref,id:d.id,...d.data()})).filter(b=>Number(b.availableQty||0)>0&&expirySortKey(b.expiry)!=="999999"&&expirySortKey(b.expiry)>=currentExpiryKey).sort((a,b)=>expirySortKey(a.expiry).localeCompare(expirySortKey(b.expiry)));
+    const currentExpiryKey=String(new Date().getFullYear()).padStart(4,"0")+String(new Date().getMonth()+1).padStart(2,"0");
+    const batches=batchSnap.docs.map(d=>({ref:d.ref,id:d.id,...d.data()})).filter(b=>Number(b.availableQty||0)>0&&expirySortKey(b.expiry)!=="999999"&&expirySortKey(b.expiry)>=currentExpiryKey).sort((a,b)=>expirySortKey(a.expiry).localeCompare(expirySortKey(b.expiry)));
     const needed=line.qty+line.freeQty;
     const batchAvailable=batches.reduce((s,b)=>s+Number(b.availableQty||0),0);
     const summaryStock=Number(productSnap.data().stockQty||0);
