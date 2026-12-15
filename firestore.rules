@@ -17,7 +17,12 @@ service cloud.firestore {
     // Never put purchase cost, margin, customer-specific rates or internal stock here.
     match /public_catalog/{productId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      // Only non-sensitive catalogue fields may be published.
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          "name", "pack", "mrp", "pts", "gstRate", "hsn", "active"
+        ]);
+      allow delete: if isAdmin();
     }
 
     // Role assignments are provisioned by the project owner in Firebase Console
