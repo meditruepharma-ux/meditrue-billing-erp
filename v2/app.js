@@ -8,7 +8,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const state = { user:null, products:[], customers:[], purchases:[], invoices:[], receipts:[], batches:[] };
+const state = { user:null, products:[], customers:[], purchases:[], invoices:[], receipts:[], batches:[], settings:[] };
 const money = n => "₹" + Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600);}
@@ -28,7 +28,7 @@ onAuthStateChanged(auth,async user=>{
 });
 async function readAll(name){const snap=await getDocs(collection(db,name));return snap.docs.map(d=>({id:d.id,...d.data()}));}
 async function refreshAll(){
- [state.products,state.customers,state.purchases,state.invoices,state.receipts,state.batches]=await Promise.all([readAll("products"),readAll("customers"),readAll("purchases"),readAll("invoices"),readAll("receipts"),readAll("stock_batches")]);
+ [state.products,state.customers,state.purchases,state.invoices,state.receipts,state.batches,state.settings]=await Promise.all([readAll("products"),readAll("customers"),readAll("purchases"),readAll("invoices"),readAll("receipts"),readAll("stock_batches"),readAll("settings")]);
  renderAll();
 }
 function renderAll(){
@@ -43,7 +43,7 @@ function renderAll(){
  const partyOptions='<option value="">Choose customer / party</option>'+state.customers.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.firm)+'</option>').join("");
  if($("invoiceCustomer")) $("invoiceCustomer").innerHTML=partyOptions;
  if($("receiptCustomer")) $("receiptCustomer").innerHTML=partyOptions;
- renderInvoiceList(); renderReceiptList(); renderPartyLedger(); renderSalesReport(); renderBatchList();
+ renderInvoiceList(); renderReceiptList(); renderPartyLedger(); renderSalesReport(); renderBatchList(); renderCompanySettings();
 }
 $("newProduct").addEventListener("click",()=>{$("productForm").reset();$("productId").value="";$("productCost").required=true;$("productForm").classList.remove("hidden");});
 $("cancelProduct").addEventListener("click",()=>$("productForm").classList.add("hidden"));
@@ -152,6 +152,28 @@ function renderBatchList(){
  $("batchesBody").innerHTML=rows.map(b=>{const key=expirySortKey(b.expiry),expired=key==="999999"||key<current;return '<tr><td>'+esc(b.productName)+'</td><td>'+esc(b.batchNo)+'</td><td>'+esc(b.expiry)+'</td><td>'+Number(b.billedQty||0)+'</td><td>'+Number(b.freeQty||0)+'</td><td>'+Number(b.availableQty||0)+'</td><td>'+money(b.rate)+'</td><td>'+(expired?'<strong>Expired / verify</strong>':'Usable by expiry date')+'</td></tr>';}).join("")||'<tr><td colspan="8">No stock batches recorded.</td></tr>';
 }
 
+
+function renderCompanySettings(){
+ const v=state.settings.find(x=>x.id==="company_profile")||{};
+ $("sellerLegalName").value=v.legalName||"Meditrue Pharmaceuticals";
+ $("sellerGstin").value=v.gstin||"";
+ $("sellerAddress").value=v.address||"";
+ $("sellerState").value=v.state||"Maharashtra";
+ $("sellerStateCode").value=v.stateCode||"27";
+ $("sellerPhone").value=v.phone||"";
+ $("sellerEmail").value=v.email||"";
+ $("sellerDrugLicence").value=v.drugLicence||"";
+ $("invoiceTerms").value=v.terms||"";
+}
+$("companySettingsForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ try{
+  const data={legalName:$("sellerLegalName").value.trim(),gstin:$("sellerGstin").value.trim().toUpperCase(),address:$("sellerAddress").value.trim(),state:$("sellerState").value.trim(),stateCode:$("sellerStateCode").value.trim(),phone:$("sellerPhone").value.trim(),email:$("sellerEmail").value.trim(),drugLicence:$("sellerDrugLicence").value.trim(),terms:$("invoiceTerms").value.trim(),updatedAt:serverTimestamp()};
+  if(!data.legalName||!data.address||!data.state||!data.stateCode)throw new Error("Enter legal name, address and state details.");
+  await setDoc(doc(db,"settings","company_profile"),data,{merge:true});await refreshAll();toast("Seller profile saved.");
+ }catch(err){toast(err.message||"Could not save seller profile.");}
+});
+
 function renderPartyLedger(){
  const totals={};
  state.customers.forEach(c=>totals[c.id]={firm:c.firm,billed:0,paid:0});
@@ -227,10 +249,10 @@ $("invoiceForm").addEventListener("submit",async e=>{
 });
 
 function printInvoicePreview(invoiceId){
- const inv=state.invoices.find(x=>x.id===invoiceId);if(!inv){toast("Invoice not found.");return;}
+ const inv=state.invoices.find(x=>x.id===invoiceId);if(!inv){toast("Invoice not found.");return;}const seller=state.settings.find(x=>x.id==="company_profile")||{};
  const popup=window.open("","_blank","width=900,height=700");if(!popup){toast("Allow pop-ups to print the invoice preview.");return;}
  const rows=(inv.items||[]).map((it,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(it.name)+'<br><small>'+esc(it.pack||"")+'</small></td><td>'+esc(it.hsn||"")+'</td><td>'+it.qty+'</td><td>'+it.freeQty+'</td><td>'+money(it.rate)+'</td><td>'+money(it.taxable)+'</td><td>'+Number(it.gstRate||0)+'%</td><td>'+money(it.gstAmount||0)+'</td></tr>').join("");
- popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(inv.invoiceNo)+'</title><style>body{font:14px Arial,sans-serif;color:#172b36;margin:28px}h1{margin:0 0 4px}.warning{border:2px solid #a65b00;color:#8a4d00;padding:10px;text-align:center;font-weight:bold;margin:16px 0}.meta{display:flex;justify-content:space-between;margin:18px 0}.box{border:1px solid #ccd6da;padding:12px;width:46%}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #ccd6da;padding:8px;text-align:left}th{background:#eef3f5}.totals{margin:18px 0 0 auto;width:280px}.totals div{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #ddd}.muted{color:#647780;font-size:12px}@media print{button{display:none}}</style></head><body><h1>Meditrue Pharmaceuticals</h1><div class="muted">Seller registered address and GSTIN must be configured before issuing a tax invoice.</div><div class="warning">PREVIEW ONLY — NOT A VALID TAX INVOICE</div><div class="meta"><div class="box"><b>Bill to</b><br>'+esc(inv.firm)+'<br>'+esc(inv.address||"")+'<br>'+esc(inv.phone||"")+'<br>GSTIN: '+esc(inv.gstin||"")+'</div><div class="box"><b>Invoice</b><br>No: '+esc(inv.invoiceNo)+'<br>Date: '+esc(inv.invoiceDate)+'<br>Place of supply: '+(inv.stateCode==="27"?"Maharashtra":"Outside Maharashtra")+'</div></div><table><thead><tr><th>#</th><th>Product</th><th>HSN</th><th>Qty</th><th>Free</th><th>Rate</th><th>Taxable</th><th>GST</th><th>GST Amt</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><div><span>Taxable</span><b>'+money(inv.taxableTotal)+'</b></div><div><span>GST</span><b>'+money(inv.gstTotal)+'</b></div><div><span>Total</span><b>'+money(inv.grandTotal)+'</b></div><div><span>Received</span><b>'+money(inv.paidNow)+'</b></div><div><span>Balance</span><b>'+money(Number(inv.grandTotal||0)-Number(inv.paidNow||0))+'</b></div></div><p class="muted">This preview is for layout checking only. Configure seller details, invoice terms, tax treatment and statutory particulars with your accountant before production use.</p><button onclick="window.print()">Print preview</button></body></html>');
+ popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(inv.invoiceNo)+'</title><style>body{font:14px Arial,sans-serif;color:#172b36;margin:28px}h1{margin:0 0 4px}.warning{border:2px solid #a65b00;color:#8a4d00;padding:10px;text-align:center;font-weight:bold;margin:16px 0}.meta{display:flex;justify-content:space-between;margin:18px 0}.box{border:1px solid #ccd6da;padding:12px;width:46%}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #ccd6da;padding:8px;text-align:left}th{background:#eef3f5}.totals{margin:18px 0 0 auto;width:280px}.totals div{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #ddd}.muted{color:#647780;font-size:12px}@media print{button{display:none}}</style></head><body><h1>'+esc(seller.legalName||"Meditrue Pharmaceuticals")+'</h1><div class="muted">'+esc(seller.address||"Seller address not configured")+' · GSTIN: '+esc(seller.gstin||"Not configured")+' · State: '+esc(seller.state||"Not configured")+' ('+esc(seller.stateCode||"")+') · Phone: '+esc(seller.phone||"")+' · Email: '+esc(seller.email||"")+' · Drug licence: '+esc(seller.drugLicence||"")+'</div><div class="warning">PREVIEW ONLY — NOT A VALID TAX INVOICE</div><div class="meta"><div class="box"><b>Bill to</b><br>'+esc(inv.firm)+'<br>'+esc(inv.address||"")+'<br>'+esc(inv.phone||"")+'<br>GSTIN: '+esc(inv.gstin||"")+'</div><div class="box"><b>Invoice</b><br>No: '+esc(inv.invoiceNo)+'<br>Date: '+esc(inv.invoiceDate)+'<br>Place of supply: '+(inv.stateCode==="27"?"Maharashtra":"Outside Maharashtra")+'</div></div><table><thead><tr><th>#</th><th>Product</th><th>HSN</th><th>Qty</th><th>Free</th><th>Rate</th><th>Taxable</th><th>GST</th><th>GST Amt</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><div><span>Taxable</span><b>'+money(inv.taxableTotal)+'</b></div><div><span>GST</span><b>'+money(inv.gstTotal)+'</b></div><div><span>Total</span><b>'+money(inv.grandTotal)+'</b></div><div><span>Received</span><b>'+money(inv.paidNow)+'</b></div><div><span>Balance</span><b>'+money(Number(inv.grandTotal||0)-Number(inv.paidNow||0))+'</b></div></div><p class="muted">'+esc(seller.terms||"")+'</p><p class="muted">This preview is for layout checking only. Verify seller details, tax treatment, place of supply, statutory particulars and invoice numbering with your accountant before production use.</p><button onclick="window.print()">Print preview</button></body></html>');
  popup.document.close();
 }
 $("invoicesBody").addEventListener("click",e=>{const id=e.target.dataset.printInvoice;if(id)printInvoicePreview(id);});
