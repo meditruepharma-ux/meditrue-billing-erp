@@ -123,7 +123,7 @@ function calculateInvoice(){
 }
 function renderInvoiceList(){
  const rows=state.invoices.slice().sort((a,b)=>(b.invoiceDate||"").localeCompare(a.invoiceDate||"")).slice(0,40);
- $("invoicesBody").innerHTML=rows.map(x=>'<tr><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.invoiceDate)+'</td><td>'+esc(x.firm)+'</td><td>'+money(x.taxableTotal)+'</td><td>'+money(x.gstTotal)+'</td><td><strong>'+money(x.grandTotal)+'</strong></td></tr>').join("")||'<tr><td colspan="6">No invoices recorded yet.</td></tr>';
+ $("invoicesBody").innerHTML=rows.map(x=>'<tr><td>'+esc(x.invoiceNo)+'</td><td>'+esc(x.invoiceDate)+'</td><td>'+esc(x.firm)+'</td><td>'+money(x.taxableTotal)+'</td><td>'+money(x.gstTotal)+'</td><td><strong>'+money(x.grandTotal)+'</strong></td><td><button class="small-action" data-print-invoice="'+esc(x.id)+'">Print preview</button></td></tr>').join("")||'<tr><td colspan="6">No invoices recorded yet.</td></tr>';
 }
 function renderReceiptList(){
  const rows=state.receipts.slice().sort((a,b)=>(b.receiptDate||"").localeCompare(a.receiptDate||"")).slice(0,40);
@@ -200,16 +200,37 @@ $("invoiceForm").addEventListener("submit",async e=>{
     tx.set(ledgerRef,{productId:item.line.productId,productName:item.line.name,type:"SALE_OUT",quantity:-(item.line.qty+item.line.freeQty),allocations,referenceId:invoiceRef.id,createdAt:serverTimestamp()});
     item.line.allocations=allocations;
    }
-   tx.set(invoiceRef,{invoiceNo,invoiceDate:$("invoiceDate").value,customerId:customer.id,firm:customer.firm,phone:customer.phone||"",gstin:customer.gstin||"",address:customer.address||"",stateCode:$("invoiceState").value,items:calc.lines.map(x=>({productId:x.productId,name:x.name,pack:x.pack,qty:x.qty,freeQty:x.freeQty,rate:x.rate,discPct:x.discPct,gstRate:x.gstRate,taxable:Number((x.qty*x.rate*(1-x.discPct/100)).toFixed(2)),cogs:x.cogs,grossProfit:x.grossProfit,allocations:x.allocations})),taxableTotal:Number(calc.taxable.toFixed(2)),gstTotal:Number(calc.gst.toFixed(2)),cgstTotal:$("invoiceState").value==="27"?Number((calc.gst/2).toFixed(2)):0,sgstTotal:$("invoiceState").value==="27"?Number((calc.gst/2).toFixed(2)):0,igstTotal:$("invoiceState").value==="OTHER"?Number(calc.gst.toFixed(2)):0,cogsTotal:Number(calc.lines.reduce((s,x)=>s+Number(x.cogs||0),0).toFixed(2)),grossProfit:Number(calc.lines.reduce((s,x)=>s+Number(x.grossProfit||0),0).toFixed(2)),grandTotal:Number(calc.total.toFixed(2)),paidNow:Number(paidNow.toFixed(2)),createdAt:serverTimestamp()});
+   tx.set(invoiceRef,{invoiceNo,invoiceDate:$("invoiceDate").value,customerId:customer.id,firm:customer.firm,phone:customer.phone||"",gstin:customer.gstin||"",address:customer.address||"",stateCode:$("invoiceState").value,items:calc.lines.map(x=>({productId:x.productId,name:x.name,pack:x.pack,hsn:x.product?.hsn||"",qty:x.qty,freeQty:x.freeQty,rate:x.rate,discPct:x.discPct,gstRate:x.gstRate,taxable:Number((x.qty*x.rate*(1-x.discPct/100)).toFixed(2)),gstAmount:Number((x.qty*x.rate*(1-x.discPct/100)*x.gstRate/100).toFixed(2)),cogs:x.cogs,grossProfit:x.grossProfit,allocations:x.allocations})),taxableTotal:Number(calc.taxable.toFixed(2)),gstTotal:Number(calc.gst.toFixed(2)),cgstTotal:$("invoiceState").value==="27"?Number((calc.gst/2).toFixed(2)):0,sgstTotal:$("invoiceState").value==="27"?Number((calc.gst/2).toFixed(2)):0,igstTotal:$("invoiceState").value==="OTHER"?Number(calc.gst.toFixed(2)):0,cogsTotal:Number(calc.lines.reduce((s,x)=>s+Number(x.cogs||0),0).toFixed(2)),grossProfit:Number(calc.lines.reduce((s,x)=>s+Number(x.grossProfit||0),0).toFixed(2)),grandTotal:Number(calc.total.toFixed(2)),paidNow:Number(paidNow.toFixed(2)),createdAt:serverTimestamp()});
    if(paidNow>0){const receiptRef=doc(collection(db,"receipts"));tx.set(receiptRef,{customerId:customer.id,firm:customer.firm,amount:Number(paidNow.toFixed(2)),receiptDate:$("invoiceDate").value,mode:"Received with invoice",note:"Against "+invoiceNo,invoiceId:invoiceRef.id,createdAt:serverTimestamp()});}
   });
   $("invoiceForm").reset();$("invoiceItems").innerHTML="";$("invoiceDate").value=new Date().toISOString().slice(0,10);$("invoicePaid").value="0";$("invoiceTotals").textContent="Add an item to calculate invoice totals.";await refreshAll();$("invoiceStatus").textContent="";toast("Invoice "+invoiceNo+" saved; batch stock deducted.");
  }catch(err){$("invoiceStatus").textContent=err.message||"Invoice save failed";console.error(err);}
 });
-$("receiptForm").addEventListener("submit",async e=>{
+
+function printInvoicePreview(invoiceId){
+ const inv=state.invoices.find(x=>x.id===invoiceId);if(!inv){toast("Invoice not found.");return;}
+ const popup=window.open("","_blank","width=900,height=700");if(!popup){toast("Allow pop-ups to print the invoice preview.");return;}
+ const rows=(inv.items||[]).map((it,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(it.name)+'<br><small>'+esc(it.pack||"")+'</small></td><td>'+esc(it.hsn||"")+'</td><td>'+it.qty+'</td><td>'+it.freeQty+'</td><td>'+money(it.rate)+'</td><td>'+money(it.taxable)+'</td><td>'+Number(it.gstRate||0)+'%</td><td>'+money(it.gstAmount||0)+'</td></tr>').join("");
+ popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(inv.invoiceNo)+'</title><style>body{font:14px Arial,sans-serif;color:#172b36;margin:28px}h1{margin:0 0 4px}.warning{border:2px solid #a65b00;color:#8a4d00;padding:10px;text-align:center;font-weight:bold;margin:16px 0}.meta{display:flex;justify-content:space-between;margin:18px 0}.box{border:1px solid #ccd6da;padding:12px;width:46%}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #ccd6da;padding:8px;text-align:left}th{background:#eef3f5}.totals{margin:18px 0 0 auto;width:280px}.totals div{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #ddd}.muted{color:#647780;font-size:12px}@media print{button{display:none}}</style></head><body><h1>Meditrue Pharmaceuticals</h1><div class="muted">Seller registered address and GSTIN must be configured before issuing a tax invoice.</div><div class="warning">PREVIEW ONLY — NOT A VALID TAX INVOICE</div><div class="meta"><div class="box"><b>Bill to</b><br>'+esc(inv.firm)+'<br>'+esc(inv.address||"")+'<br>'+esc(inv.phone||"")+'<br>GSTIN: '+esc(inv.gstin||"")+'</div><div class="box"><b>Invoice</b><br>No: '+esc(inv.invoiceNo)+'<br>Date: '+esc(inv.invoiceDate)+'<br>Place of supply: '+(inv.stateCode==="27"?"Maharashtra":"Outside Maharashtra")+'</div></div><table><thead><tr><th>#</th><th>Product</th><th>HSN</th><th>Qty</th><th>Free</th><th>Rate</th><th>Taxable</th><th>GST</th><th>GST Amt</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><div><span>Taxable</span><b>'+money(inv.taxableTotal)+'</b></div><div><span>GST</span><b>'+money(inv.gstTotal)+'</b></div><div><span>Total</span><b>'+money(inv.grandTotal)+'</b></div><div><span>Received</span><b>'+money(inv.paidNow)+'</b></div><div><span>Balance</span><b>'+money(Number(inv.grandTotal||0)-Number(inv.paidNow||0))+'</b></div></div><p class="muted">This preview is for layout checking only. Configure seller details, invoice terms, tax treatment and statutory particulars with your accountant before production use.</p><button onclick="window.print()">Print preview</button></body></html>');
+ popup.document.close();
+}
+$("invoicesBody").addEventListener("click",e=>{const id=e.target.dataset.printInvoice;if(id)printInvoicePreview(id);});
+\n$("receiptForm").addEventListener("submit",async e=>{
  e.preventDefault();$("receiptStatus").textContent="Saving…";
  try{const customer=state.customers.find(x=>x.id===$("receiptCustomer").value),amount=Number($("receiptAmount").value);if(!customer)throw new Error("Choose a saved customer.");if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid receipt amount.");
- await addDoc(collection(db,"receipts"),{customerId:customer.id,firm:customer.firm,amount:Number(amount.toFixed(2)),receiptDate:$("receiptDate").value,mode:$("receiptMode").value,note:$("receiptNote").value.trim(),createdAt:serverTimestamp()});
+ const receiptDate=$("receiptDate").value;
+ await runTransaction(db,async tx=>{
+  const invoiceQuery=query(collection(db,"invoices"),where("customerId","==",customer.id));
+  const receiptQuery=query(collection(db,"receipts"),where("customerId","==",customer.id));
+  const [invoiceSnap,receiptSnap]=await Promise.all([tx.get(invoiceQuery),tx.get(receiptQuery)]);
+  const invoiceRows=invoiceSnap.docs.map(d=>({id:d.id,ref:d.ref,...d.data()})).sort((x,y)=>(x.invoiceDate||"").localeCompare(y.invoiceDate||""));
+  const paidByInvoice={};
+  receiptSnap.docs.forEach(d=>{const rec=d.data();if(rec.invoiceId)paidByInvoice[rec.invoiceId]=(paidByInvoice[rec.invoiceId]||0)+Number(rec.amount||0);(rec.allocations||[]).forEach(al=>{paidByInvoice[al.invoiceId]=(paidByInvoice[al.invoiceId]||0)+Number(al.amount||0);});});
+  let remaining=Number(amount.toFixed(2));const allocations=[];
+  for(const inv of invoiceRows){const due=Math.max(0,Number(inv.grandTotal||0)-Number(paidByInvoice[inv.id]||0));const part=Math.min(due,remaining);if(part>0){allocations.push({invoiceId:inv.id,invoiceNo:inv.invoiceNo,amount:Number(part.toFixed(2))});remaining=Number((remaining-part).toFixed(2));}if(remaining<=0)break;}
+  const receiptRef=doc(collection(db,"receipts"));
+  tx.set(receiptRef,{customerId:customer.id,firm:customer.firm,amount:Number(amount.toFixed(2)),receiptDate,mode:$("receiptMode").value,note:$("receiptNote").value.trim(),allocations,unallocatedAmount:remaining,createdAt:serverTimestamp()});
+ });
  $("receiptForm").reset();$("receiptDate").value=new Date().toISOString().slice(0,10);$("receiptStatus").textContent="";await refreshAll();toast("Receipt saved.");
  }catch(err){$("receiptStatus").textContent=err.message||"Receipt save failed";console.error(err);}
 });
