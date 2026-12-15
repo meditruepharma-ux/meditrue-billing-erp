@@ -1,7 +1,7 @@
 # Meditrue ERP — Secure Rebuild Plan
 
 ## Status
-Planning and security foundation only. This branch is not deployed. The live Firebase project, live rules, and main branch have not been changed.
+Not launch-ready. This branch contains a development beta and security foundation only. It is not deployed. The live Firebase project, live rules, and main branch have not been changed.
 
 ## Product goals
 Build a mobile-first owner-operated pharmacy/pharma distribution ERP for Meditrue Pharmaceuticals.
@@ -53,7 +53,7 @@ A separate mobile-first prototype is available under `v2/`:
 - Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one batch write.
 - Sales invoice workflow with atomic transaction, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
 - Receipts and a party outstanding view.
-- Escaped rendering for user-entered values.
+- Escaped rendering for user-entered values.\n- Product editing no longer requires re-entering an unchanged private cost.\n- Expired/invalid-expiry batches are blocked from inward and excluded from sales allocation.\n- Added GitHub Actions checks for JavaScript syntax and Firestore rules emulator tests.
 
 ## Remaining before any real use
 - No Firebase rules have been deployed and no admin role has been provisioned.
@@ -64,3 +64,25 @@ A separate mobile-first prototype is available under `v2/`:
 - Need test Firebase rules in Emulator / Rules Playground, JavaScript in browsers, transaction concurrency, invoice calculations, batch allocation, mobile layouts and backup/restore in a separate staging Firebase project.
 - Need create the first admin Auth user and provision its role through a trusted owner process before login can work.
 - Keep this as a test-only beta until all checks pass.
+
+\n## Release decision — 15 December 2026
+**NO-GO for live launch.** The automated checks have been added but have not yet reported a successful run. The beta has not been run end-to-end against a staging Firebase project. Do not deploy these rules or enter real transactions yet.
+
+### Mandatory launch blockers
+1. Run and pass the GitHub Actions checks and Firestore rules emulator tests.
+2. Create a separate staging Firebase project; test login, admin denial, product/customer CRUD, purchase inward, FEFO invoice, partial payment, receipts and concurrent billing.
+3. Export and independently verify a backup of any existing Firestore data. Build and reconcile opening stock by product, batch, expiry and cost before billing.
+4. Implement invoice print/PDF with legally reviewed invoice fields and numbering, credit notes/returns, receipt allocation, supplier balances and audit/reversal workflows.
+5. Complete GST validation/export and the requested Meditrue party/product/month/scheme/trend reports. Confirm GST treatment, HSN and state/place-of-supply logic with the accountant.
+6. Add data export/restore and operational backup procedures; test restore, not just backup creation.
+7. Resolve public order intake: the current public order UI must not be enabled with the proposed admin-only rules.
+8. Provision the owner account securely, verify MFA/password recovery and test access from the actual Android device.
+9. Review the public repository for business identifiers and remove unnecessary sensitive configuration before launch.
+10. Obtain owner approval after staging acceptance. Only then plan production rules deployment and hosting.
+
+### Known functional limitations
+- Existing legacy stock is not migrated into batch records; invoices will fail until opening stock is imported and reconciled.
+- Reports are currently limited to a monthly sales/product gross-profit summary and party-level billed/received totals.
+- Receipts are not allocated to individual invoices; the outstanding figure is a party-level aggregate.
+- No invoice PDF/print, sales return, credit note, invoice cancellation/reversal, supplier ledger, expenses, stock adjustment approval, full GST export or audit history.
+- The prototype is not a validated GST invoicing system and must not be used as a tax-compliant invoice generator without professional review.
