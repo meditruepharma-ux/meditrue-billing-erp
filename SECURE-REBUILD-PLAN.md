@@ -48,10 +48,12 @@ Build a mobile-first owner-operated pharmacy/pharma distribution ERP for Meditru
 ## Beta implementation added in this branch
 A separate mobile-first prototype is available under `v2/`:
 - Email/password sign-in and active-admin role check.
+- The beta requires a local, ignored Firebase configuration file; no production Firebase project is hardcoded into the beta.
 - Product master with private purchase-cost collection.
 - Customer master.
 - Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one batch write.
-- Sales invoice workflow with atomic transaction, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
+- Batch-wise stock screen with expiry visibility.
+- Sales invoice workflow with atomic transaction, financial-year invoice sequence, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
 - Receipts with FIFO allocation to open invoices (new receipts), plus a party outstanding view.
 - Escaped rendering for user-entered values.
 - Invoice print preview with an explicit NOT A VALID TAX INVOICE warning until seller details and statutory fields are configured.
@@ -63,7 +65,7 @@ A separate mobile-first prototype is available under `v2/`:
 - No Firebase rules have been deployed and no admin role has been provisioned.
 - No database has been deleted or modified; no production app has been replaced.
 - Public order intake is not implemented in v2. Existing public order flow is incompatible with these proposed rules and must not be enabled by deploying the rules as-is.
-- Opening stock migration and reconciliation from the old data model is not implemented.
+- Opening stock migration and reconciliation from the old data model is not implemented. Batch-wise purchase inward exists, but it is not a controlled opening-stock migration tool.
 - A production-compliant tax invoice template/PDF with verified seller details, invoice terms and statutory particulars; WhatsApp sharing; invoice correction/credit notes; sales returns; supplier ledger; full GST export; monthly/product/party trend reports; and expense/break-even reports remain to be built.
 - Need test Firebase rules in Emulator / Rules Playground, JavaScript in browsers, transaction concurrency, invoice calculations, batch allocation, mobile layouts and backup/restore in a separate staging Firebase project.
 - Need create the first admin Auth user and provision its role through a trusted owner process before login can work.
