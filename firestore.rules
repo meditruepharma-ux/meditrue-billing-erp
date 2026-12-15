@@ -46,6 +46,12 @@ service cloud.firestore {
     match /purchases/{docId} {
       allow read, write: if isAdmin();
     }
+    match /stock_batches/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /stock_ledger/{docId} {
+      allow read, write: if isAdmin();
+    }
     match /settings/{docId} {
       allow read, write: if isAdmin();
     }
