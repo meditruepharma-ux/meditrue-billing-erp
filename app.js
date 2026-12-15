@@ -891,6 +891,13 @@ if (isAdminPage) {
     `).join("");
   }
 
+  // Encode untrusted values before placing them in HTML text or attributes.
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[ch]);
+  }
+
   async function loadOrders() {
     const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
     const snap = await getDocs(q);
@@ -905,6 +912,7 @@ if (isAdminPage) {
       }
     });
     const el = document.getElementById("ordersList");
+    if (!el) return;
     if (!orders.length) {
       el.innerHTML = `<p class="muted">No incoming customer orders yet.</p>`;
       return;
@@ -913,14 +921,22 @@ if (isAdminPage) {
       <div class="card">
         <div class="product-row">
           <div>
-            <strong>${o.firm}</strong> <span class="badge-gst">${o.status}</span>
-            <div class="muted">${o.phone} • ${o.address} ${o.gstin ? "• GSTIN: " + o.gstin : ""}</div>
-            <div style="font-weight:600; margin-top:4px;">Est. Total: ₹${Number(o.grandTotal).toFixed(2)} (${o.items.length} items)</div>
+            <strong>${escapeHtml(o.firm)}</strong> <span class="badge-gst">${escapeHtml(o.status)}</span>
+            <div class="muted">${escapeHtml(o.phone)} • ${escapeHtml(o.address)} ${o.gstin ? "• GSTIN: " + escapeHtml(o.gstin) : ""}</div>
+            <div style="font-weight:600; margin-top:4px;">Est. Total: ₹${Number(o.grandTotal || 0).toFixed(2)} (${Array.isArray(o.items) ? o.items.length : 0} items)</div>
           </div>
-          <button class="btn-primary" onclick='openOrderInBillEditor(${JSON.stringify(o).replace(/'/g, "&#39;")})'>Set Rate &amp; Bill</button>
+          <button type="button" class="btn-primary" data-order-id="${escapeHtml(o.id)}">Set Rate &amp; Bill</button>
         </div>
       </div>
     `).join("");
+
+    // Avoid embedding customer-controlled order JSON in executable inline handlers.
+    el.querySelectorAll("[data-order-id]").forEach(button => {
+      button.addEventListener("click", () => {
+        const order = orders.find(item => item.id === button.dataset.orderId);
+        if (order) openOrderInBillEditor(order);
+      });
+    });
   }
 
   document.getElementById("refreshOrdersBtn").addEventListener("click", loadOrders);
@@ -1734,7 +1750,8 @@ if (isAdminPage) {
         purchaseCost: item.cost,
         minSellPrice: autoFloor,
         targetMargin: "30",
-        stockQty: 100,
+        // Preserve live inventory on re-import; initialize new products at zero.
+        stockQty: Number(privateCostsCache[slugId]?.stockQty ?? 0),
         updatedAt: serverTimestamp()
       }, { merge: true });
 

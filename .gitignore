@@ -1,0 +1,5 @@
+node_modules/
+v2/firebase-config.js
+.env
+.env.*
+.DS_Store
