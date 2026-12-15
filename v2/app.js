@@ -1,16 +1,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, serverTimestamp, writeBatch, query, where, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
 
-// Firebase web configuration identifies the project; access is enforced by Authentication and Firestore Rules.
-const firebaseConfig = {
-  apiKey: "AIzaSyANx5rnN4Wz38oswCOC-HbQH_7UnvC0vzE",
-  authDomain: "meditrue-erp.firebaseapp.com",
-  projectId: "meditrue-erp",
-  storageBucket: "meditrue-erp.firebasestorage.app",
-  messagingSenderId: "102859430763",
-  appId: "1:102859430763:web:1df31b70b926c78585ca2e"
-};
+// Staging-only config is loaded from an ignored local file. Never point this beta at production.
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
