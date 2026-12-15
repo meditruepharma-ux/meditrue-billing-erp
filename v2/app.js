@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, serverTimestamp, writeBatch, query, where, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, getDocs, getDoc, setDoc, addDoc, serverTimestamp, query, where, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 // Staging-only config is loaded from an ignored local file. Never point this beta at production.
@@ -75,12 +75,18 @@ $("purchaseForm").addEventListener("submit",async e=>{e.preventDefault();$("purc
  if(!Number.isInteger(billedQty)||billedQty<1||!Number.isInteger(freeQty)||freeQty<0||!Number.isFinite(rate)||rate<=0)throw new Error("Check quantities and purchase rate.");
  const expiryKey=expirySortKey($("expiry").value);const currentKey=new Date().getFullYear()*100+(new Date().getMonth()+1);if(expiryKey==="999999"||Number(expiryKey)<currentKey)throw new Error("Do not inward an expired or invalid batch. Enter expiry as MM/YY.");
  const totalQty=billedQty+freeQty,batchRef=doc(collection(db,"stock_batches")),purchaseRef=doc(collection(db,"purchases")),ledgerRef=doc(collection(db,"stock_ledger")),productRef=doc(db,"products",productId);
- const batch=writeBatch(db);
- batch.set(batchRef,{productId,productName:product.name,batchNo:$("batchNo").value.trim().toUpperCase(),expiry:$("expiry").value.trim(),billedQty,freeQty,availableQty:totalQty,rate,supplier:$("supplier").value.trim(),supplierInvoice:$("supplierInvoice").value.trim(),purchaseDate:$("purchaseDate").value,createdAt:serverTimestamp()});
- batch.set(purchaseRef,{supplier:$("supplier").value.trim(),supplierInvoice:$("supplierInvoice").value.trim(),purchaseDate:$("purchaseDate").value,productId,productName:product.name,batchNo:$("batchNo").value.trim().toUpperCase(),expiry:$("expiry").value.trim(),billedQty,freeQty,totalQty,rate,purchaseValue:Number((billedQty*rate).toFixed(2)),createdAt:serverTimestamp()});
- batch.set(ledgerRef,{productId,productName:product.name,batchId:batchRef.id,batchNo:$("batchNo").value.trim().toUpperCase(),type:"PURCHASE_IN",quantity:totalQty,referenceId:purchaseRef.id,createdAt:serverTimestamp()});
- batch.update(productRef,{stockQty:Number(product.stockQty||0)+totalQty,updatedAt:serverTimestamp()});
- await batch.commit();$("purchaseForm").reset();$("purchaseDate").value=new Date().toISOString().slice(0,10);$("purchaseStatus").textContent="";await refreshAll();toast("Stock inward saved with a separate batch record.");
+ const supplier=$("supplier").value.trim(),supplierInvoice=$("supplierInvoice").value.trim(),batchNo=$("batchNo").value.trim().toUpperCase(),expiry=$("expiry").value.trim(),purchaseDate=$("purchaseDate").value;
+ await runTransaction(db,async tx=>{
+  const productSnap=await tx.get(productRef);
+  if(!productSnap.exists())throw new Error("Product no longer exists. Refresh and try again.");
+  const currentStock=Number(productSnap.data().stockQty||0);
+  if(!Number.isFinite(currentStock)||currentStock<0)throw new Error("Product stock balance is invalid. Reconcile before inward.");
+  tx.set(batchRef,{productId,productName:product.name,batchNo,expiry,billedQty,freeQty,availableQty:totalQty,rate,supplier,supplierInvoice,purchaseDate,createdAt:serverTimestamp()});
+  tx.set(purchaseRef,{supplier,supplierInvoice,purchaseDate,productId,productName:product.name,batchNo,expiry,billedQty,freeQty,totalQty,rate,purchaseValue:Number((billedQty*rate).toFixed(2)),createdAt:serverTimestamp()});
+  tx.set(ledgerRef,{productId,productName:product.name,batchId:batchRef.id,batchNo,type:"PURCHASE_IN",quantity:totalQty,referenceId:purchaseRef.id,createdAt:serverTimestamp()});
+  tx.update(productRef,{stockQty:currentStock+totalQty,updatedAt:serverTimestamp()});
+ });
+ $("purchaseForm").reset();$("purchaseDate").value=new Date().toISOString().slice(0,10);$("purchaseStatus").textContent="";await refreshAll();toast("Stock inward saved with a separate batch record.");
  }catch(err){$("purchaseStatus").textContent=err.message||"Save failed";console.error(err);}});
 
 
