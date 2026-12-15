@@ -50,7 +50,7 @@ function renderAll(){
  const partyOptions='<option value="">Choose customer / party</option>'+state.customers.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.firm)+'</option>').join("");
  if($("invoiceCustomer")) $("invoiceCustomer").innerHTML=partyOptions;
  if($("receiptCustomer")) $("receiptCustomer").innerHTML=partyOptions;
- renderInvoiceList(); renderReceiptList(); renderPartyLedger();
+ renderInvoiceList(); renderReceiptList(); renderPartyLedger(); renderSalesReport();
 }
 $("newProduct").addEventListener("click",()=>{$("productForm").reset();$("productId").value="";$("productForm").classList.remove("hidden");});
 $("cancelProduct").addEventListener("click",()=>$("productForm").classList.add("hidden"));
@@ -128,6 +128,23 @@ function renderReceiptList(){
  const rows=state.receipts.slice().sort((a,b)=>(b.receiptDate||"").localeCompare(a.receiptDate||"")).slice(0,40);
  $("receiptsBody").innerHTML=rows.map(x=>'<tr><td>'+esc(x.receiptDate)+'</td><td>'+esc(x.firm)+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.mode)+'</td><td>'+esc(x.note)+'</td></tr>').join("")||'<tr><td colspan="5">No receipts recorded yet.</td></tr>';
 }
+
+function renderSalesReport(){
+ const month=$("reportMonth")?.value||new Date().toISOString().slice(0,7);
+ const invoices=state.invoices.filter(x=>String(x.invoiceDate||"").startsWith(month));
+ const taxable=invoices.reduce((s,x)=>s+Number(x.taxableTotal||0),0);
+ const profit=invoices.reduce((s,x)=>s+Number(x.grossProfit||0),0);
+ const qty=invoices.reduce((s,x)=>s+(x.items||[]).reduce((a,i)=>a+Number(i.qty||0),0),0);
+ $("reportSales").textContent=money(taxable);$("reportProfit").textContent=money(profit);$("reportQty").textContent=qty.toLocaleString("en-IN");$("reportCount").textContent=invoices.length;
+ const products={};
+ invoices.forEach(inv=>(inv.items||[]).forEach(item=>{
+  if(!products[item.productId])products[item.productId]={name:item.name,qty:0,sales:0,profit:0};
+  products[item.productId].qty+=Number(item.qty||0);
+  products[item.productId].sales+=Number(item.taxable||0);
+  products[item.productId].profit+=Number(item.grossProfit||0);
+ }));
+ $("productReportBody").innerHTML=Object.values(products).sort((a,b)=>b.sales-a.sales).map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.qty+'</td><td>'+money(x.sales)+'</td><td>'+money(x.profit)+'</td></tr>').join("")||'<tr><td colspan="4">No sales for this month.</td></tr>';
+}
 function renderPartyLedger(){
  const totals={};
  state.customers.forEach(c=>totals[c.id]={firm:c.firm,billed:0,paid:0});
@@ -140,6 +157,8 @@ $("receiptDate").value=new Date().toISOString().slice(0,10);
 $("addInvoiceItem").addEventListener("click",invoiceItemRow);
 $("invoiceState").addEventListener("change",calculateInvoice);
 $("refreshReports").addEventListener("click",refreshAll);
+$("reportMonth").value=new Date().toISOString().slice(0,7);
+$("reportMonth").addEventListener("change",renderSalesReport);
 $("invoiceForm").addEventListener("submit",async e=>{
  e.preventDefault();$("invoiceStatus").textContent="Checking batches and saving…";
  try{
