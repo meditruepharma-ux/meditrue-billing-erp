@@ -10,11 +10,10 @@ The target backend is Supabase (PostgreSQL + Auth + Row Level Security). It is i
 - `supabase/migrations/202612150002_transactional_rpcs.sql`: atomic database functions for purchase inward, FEFO billed/free stock allocation during invoice posting, invoice number sequencing, and FIFO receipt allocation.
 - Row Level Security on business tables. Direct table access requires an active administrator profile.
 - Profiles cannot be created or promoted by a browser client. The first administrator must be provisioned by the project owner through the Supabase SQL editor after creating the Auth user.
-- `v2/supabase-config.example.js`: browser configuration template. Only the publishable/anon key belongs in browser code. Never expose the service-role key.
-- Local credential files are excluded by `.gitignore`.
+- `v2/supabase-config.js`: browser configuration file. Enter the Supabase Project URL and publishable/anon key only. The publishable/anon key is designed for browser use with RLS enabled; never expose the service-role key.
 
-## Important: app connection is not finished
-The current `v2/app.js` still uses Firebase SDK calls. The Supabase schema and RPCs are backend work, **not a completed Firebase-to-Supabase application migration**. Do not configure this branch as a production app and do not enter live business data.
+## Current application status
+`v2/app.js` has now been migrated from Firebase SDK calls to Supabase Auth, PostgREST and the transactional RPCs. The application uses the active-admin profile check and keeps product purchase costs in the protected `product_costs` table. This is a staging integration, not a production release: browser configuration, end-to-end testing, opening-stock migration, legal invoice output, returns/reversals and management reports still need completion.
 
 ## Supabase staging setup
 1. Use a new, empty Supabase staging project. Do not run these migrations against Firebase or any existing production database.
@@ -25,7 +24,7 @@ The current `v2/app.js` still uses Firebase SDK calls. The Supabase schema and R
    insert into public.profiles (user_id, role, active)
    values ('PASTE_OWNER_AUTH_UUID_HERE', 'admin', true);
    ```
-5. Copy `v2/supabase-config.example.js` to `v2/supabase-config.js` and enter the project URL and publishable/anon key. Never use the service-role key in the browser.
+5. Open `v2/supabase-config.js` and replace both placeholders with the Project URL and publishable/anon key from Supabase Project Settings → API. Do not use the service-role key.
 6. Keep the existing Firebase project unchanged until the Supabase app migration, data migration and reconciliation have been fully tested.
 
 ## RPC contract (staging only)
@@ -41,7 +40,7 @@ These functions require an authenticated user whose `profiles` row is active and
 - Test purchase inward, duplicate physical batch on separate purchase invoices, FEFO across multiple expiries, expired/insufficient stock rejection, scheme/free quantity costing, concurrent invoice attempts, invoice number sequencing across financial years, FIFO receipt allocation and excess unallocated credit.
 - Reconcile stock ledger quantities against batch balances and invoice totals against item rows.
 - Add sales returns, invoice cancellation/reversal, credit notes, receipt reversal and audit controls before production.
-- Replace Firebase Auth/Firestore calls in the UI with Supabase Auth/PostgREST/RPC calls.
+- Complete browser configuration and run end-to-end tests for Auth, product/customer CRUD, purchase inward, FEFO invoices, receipt allocations and reports.
 - Build opening-stock import with batch-level reconciliation and backups.
 - Complete supplier ledger, GST-compliant invoice/PDF and exports, expenses, and requested party/product/month/scheme/trend reports.
 - Verify tax treatment and invoice calculations with the accountant; complete Android/desktop user acceptance testing.
