@@ -52,8 +52,8 @@ A separate mobile-first prototype is available under `v2/`:
 - Customer master.
 - Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one batch write.
 - Sales invoice workflow with atomic transaction, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
-- Receipts and a party outstanding view.
-- Escaped rendering for user-entered values.
+- Receipts with FIFO allocation to open invoices (new receipts), plus a party outstanding view.
+- Escaped rendering for user-entered values.\n- Invoice print preview with an explicit NOT A VALID TAX INVOICE warning until seller details and statutory fields are configured.
 - Product editing no longer requires re-entering an unchanged private cost.
 - Expired/invalid-expiry batches are blocked from inward and excluded from sales allocation.
 - Added GitHub Actions checks for JavaScript syntax and Firestore rules emulator tests.
@@ -63,14 +63,14 @@ A separate mobile-first prototype is available under `v2/`:
 - No database has been deleted or modified; no production app has been replaced.
 - Public order intake is not implemented in v2. Existing public order flow is incompatible with these proposed rules and must not be enabled by deploying the rules as-is.
 - Opening stock migration and reconciliation from the old data model is not implemented.
-- Invoice print/PDF, WhatsApp sharing, invoice correction/credit notes, sales returns, receipt allocation, supplier ledger, full GST export, monthly/product/party trend reports and expense/break-even reports remain to be built.
+- A production-compliant tax invoice template/PDF with verified seller details, invoice terms and statutory particulars; WhatsApp sharing; invoice correction/credit notes; sales returns; supplier ledger; full GST export; monthly/product/party trend reports; and expense/break-even reports remain to be built.
 - Need test Firebase rules in Emulator / Rules Playground, JavaScript in browsers, transaction concurrency, invoice calculations, batch allocation, mobile layouts and backup/restore in a separate staging Firebase project.
 - Need create the first admin Auth user and provision its role through a trusted owner process before login can work.
 - Keep this as a test-only beta until all checks pass.
 
 
 ## Release decision — 15 December 2026
-**NO-GO for live launch.** The automated checks have been added but have not yet reported a successful run. The beta has not been run end-to-end against a staging Firebase project. Do not deploy these rules or enter real transactions yet.
+**NO-GO for live launch.** The automated checks have been added. An earlier run passed before the latest invoice/receipt changes; the latest run is in progress and must pass before the beta can be considered for staging. The beta has not been run end-to-end against a staging Firebase project. Do not deploy these rules or enter real transactions yet.
 
 ### Mandatory launch blockers
 1. Run and pass the GitHub Actions checks and Firestore rules emulator tests.
@@ -87,6 +87,6 @@ A separate mobile-first prototype is available under `v2/`:
 ### Known functional limitations
 - Existing legacy stock is not migrated into batch records; invoices will fail until opening stock is imported and reconciled.
 - Reports are currently limited to a monthly sales/product gross-profit summary and party-level billed/received totals.
-- Receipts are not allocated to individual invoices; the outstanding figure is a party-level aggregate.
+- Newly entered manual receipts are allocated FIFO to open invoices; older unallocated receipts still need reconciliation. The outstanding figure remains a party-level aggregate.
 - No invoice PDF/print, sales return, credit note, invoice cancellation/reversal, supplier ledger, expenses, stock adjustment approval, full GST export or audit history.
 - The prototype is not a validated GST invoicing system and must not be used as a tax-compliant invoice generator without professional review.
