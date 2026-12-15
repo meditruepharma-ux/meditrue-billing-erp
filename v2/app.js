@@ -15,7 +15,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const state = { user:null, products:[], customers:[], purchases:[], invoices:[], receipts:[] };
+const state = { user:null, products:[], customers:[], purchases:[], invoices:[], receipts:[], batches:[] };
 const money = n => "₹" + Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600);}
@@ -35,7 +35,7 @@ onAuthStateChanged(auth,async user=>{
 });
 async function readAll(name){const snap=await getDocs(collection(db,name));return snap.docs.map(d=>({id:d.id,...d.data()}));}
 async function refreshAll(){
- [state.products,state.customers,state.purchases,state.invoices,state.receipts]=await Promise.all([readAll("products"),readAll("customers"),readAll("purchases"),readAll("invoices"),readAll("receipts")]);
+ [state.products,state.customers,state.purchases,state.invoices,state.receipts,state.batches]=await Promise.all([readAll("products"),readAll("customers"),readAll("purchases"),readAll("invoices"),readAll("receipts"),readAll("stock_batches")]);
  renderAll();
 }
 function renderAll(){
@@ -50,7 +50,7 @@ function renderAll(){
  const partyOptions='<option value="">Choose customer / party</option>'+state.customers.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.firm)+'</option>').join("");
  if($("invoiceCustomer")) $("invoiceCustomer").innerHTML=partyOptions;
  if($("receiptCustomer")) $("receiptCustomer").innerHTML=partyOptions;
- renderInvoiceList(); renderReceiptList(); renderPartyLedger(); renderSalesReport();
+ renderInvoiceList(); renderReceiptList(); renderPartyLedger(); renderSalesReport(); renderBatchList();
 }
 $("newProduct").addEventListener("click",()=>{$("productForm").reset();$("productId").value="";$("productCost").required=true;$("productForm").classList.remove("hidden");});
 $("cancelProduct").addEventListener("click",()=>$("productForm").classList.add("hidden"));
@@ -146,6 +146,13 @@ function renderSalesReport(){
  }));
  $("productReportBody").innerHTML=Object.values(products).sort((a,b)=>b.sales-a.sales).map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+x.qty+'</td><td>'+money(x.sales)+'</td><td>'+money(x.profit)+'</td></tr>').join("")||'<tr><td colspan="4">No sales for this month.</td></tr>';
 }
+
+function renderBatchList(){
+ const current=String(new Date().getFullYear()).padStart(4,"0")+String(new Date().getMonth()+1).padStart(2,"0");
+ const rows=state.batches.slice().sort((x,y)=>expirySortKey(x.expiry).localeCompare(expirySortKey(y.expiry)));
+ $("batchesBody").innerHTML=rows.map(b=>{const key=expirySortKey(b.expiry),expired=key==="999999"||key<current;return '<tr><td>'+esc(b.productName)+'</td><td>'+esc(b.batchNo)+'</td><td>'+esc(b.expiry)+'</td><td>'+Number(b.billedQty||0)+'</td><td>'+Number(b.freeQty||0)+'</td><td>'+Number(b.availableQty||0)+'</td><td>'+money(b.rate)+'</td><td>'+(expired?'<strong>Expired / verify</strong>':'Usable by expiry date')+'</td></tr>';}).join("")||'<tr><td colspan="8">No stock batches recorded.</td></tr>';
+}
+
 function renderPartyLedger(){
  const totals={};
  state.customers.forEach(c=>totals[c.id]={firm:c.firm,billed:0,paid:0});
@@ -158,6 +165,7 @@ $("receiptDate").value=new Date().toISOString().slice(0,10);
 $("addInvoiceItem").addEventListener("click",invoiceItemRow);
 $("invoiceState").addEventListener("change",calculateInvoice);
 $("refreshReports").addEventListener("click",refreshAll);
+$("refreshBatchStock").addEventListener("click",refreshAll);
 $("reportMonth").value=new Date().toISOString().slice(0,7);
 $("reportMonth").addEventListener("change",renderSalesReport);
 $("invoiceForm").addEventListener("submit",async e=>{
