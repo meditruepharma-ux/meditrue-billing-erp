@@ -158,18 +158,24 @@ $("invoiceForm").addEventListener("submit",async e=>{
     const batchSnap=await tx.get(batchQuery);
     const batches=batchSnap.docs.map(d=>({ref:d.ref,id:d.id,...d.data()})).filter(b=>Number(b.availableQty||0)>0).sort((a,b)=>expirySortKey(a.expiry).localeCompare(expirySortKey(b.expiry)));
     const needed=line.qty+line.freeQty;
-    if(batches.reduce((s,b)=>s+Number(b.availableQty||0),0)<needed)throw new Error("Insufficient batch stock for "+line.name+". Available: "+batches.reduce((s,b)=>s+Number(b.availableQty||0),0)+", required: "+needed);
+    const batchAvailable=batches.reduce((s,b)=>s+Number(b.availableQty||0),0);
+    const summaryStock=Number(productSnap.data().stockQty||0);
+    if(batchAvailable<needed)throw new Error("Insufficient batch stock for "+line.name+". Available: "+batchAvailable+", required: "+needed);
+    if(summaryStock<needed)throw new Error("Product stock summary is lower than batch stock needed for "+line.name+". Reconcile opening stock before billing.");
     prepared.push({line,productRef,productSnap,batches});
    }
    for(const item of prepared){
     let remaining=item.line.qty+item.line.freeQty,allocations=[];
     for(const b of item.batches){if(!remaining)break;const take=Math.min(remaining,Number(b.availableQty));if(take>0){allocations.push({batchId:b.id,batchNo:b.batchNo,expiry:b.expiry,quantity:take,rate:b.rate});tx.update(b.ref,{availableQty:Number(b.availableQty)-take,updatedAt:serverTimestamp()});remaining-=take;}}
-    tx.update(item.productRef,{stockQty:Math.max(0,Number(item.productSnap.data().stockQty||0)-(item.line.qty+item.line.freeQty)),updatedAt:serverTimestamp()});
+    const cogs=allocations.reduce((sum,a)=>sum+(a.quantity*Number(a.rate||0)),0);
+    item.line.cogs=Number(cogs.toFixed(2));
+    item.line.grossProfit=Number((item.line.qty*item.line.rate*(1-item.line.discPct/100)-cogs).toFixed(2));
+    tx.update(item.productRef,{stockQty:Number(item.productSnap.data().stockQty||0)-(item.line.qty+item.line.freeQty),updatedAt:serverTimestamp()});
     const ledgerRef=doc(collection(db,"stock_ledger"));
     tx.set(ledgerRef,{productId:item.line.productId,productName:item.line.name,type:"SALE_OUT",quantity:-(item.line.qty+item.line.freeQty),allocations,referenceId:invoiceRef.id,createdAt:serverTimestamp()});
     item.line.allocations=allocations;
    }
-   tx.set(invoiceRef,{invoiceNo,invoiceDate:$("invoiceDate").value,customerId:customer.id,firm:customer.firm,phone:customer.phone||"",gstin:customer.gstin||"",address:customer.address||"",stateCode:$("invoiceState").value,items:calc.lines.map(x=>({productId:x.productId,name:x.name,pack:x.pack,qty:x.qty,freeQty:x.freeQty,rate:x.rate,discPct:x.discPct,gstRate:x.gstRate,taxable:Number((x.qty*x.rate*(1-x.discPct/100)).toFixed(2)),allocations:x.allocations})),taxableTotal:Number(calc.taxable.toFixed(2)),gstTotal:Number(calc.gst.toFixed(2)),grandTotal:Number(calc.total.toFixed(2)),paidNow:Number(paidNow.toFixed(2)),createdAt:serverTimestamp()});
+   tx.set(invoiceRef,{invoiceNo,invoiceDate:$("invoiceDate").value,customerId:customer.id,firm:customer.firm,phone:customer.phone||"",gstin:customer.gstin||"",address:customer.address||"",stateCode:$("invoiceState").value,items:calc.lines.map(x=>({productId:x.productId,name:x.name,pack:x.pack,qty:x.qty,freeQty:x.freeQty,rate:x.rate,discPct:x.discPct,gstRate:x.gstRate,taxable:Number((x.qty*x.rate*(1-x.discPct/100)).toFixed(2)),cogs:x.cogs,grossProfit:x.grossProfit,allocations:x.allocations})),taxableTotal:Number(calc.taxable.toFixed(2)),gstTotal:Number(calc.gst.toFixed(2)),cgstTotal:$("invoiceState").value==="27"?Number((calc.gst/2).toFixed(2)):0,sgstTotal:$("invoiceState").value==="27"?Number((calc.gst/2).toFixed(2)):0,igstTotal:$("invoiceState").value==="OTHER"?Number(calc.gst.toFixed(2)):0,cogsTotal:Number(calc.lines.reduce((s,x)=>s+Number(x.cogs||0),0).toFixed(2)),grossProfit:Number(calc.lines.reduce((s,x)=>s+Number(x.grossProfit||0),0).toFixed(2)),grandTotal:Number(calc.total.toFixed(2)),paidNow:Number(paidNow.toFixed(2)),createdAt:serverTimestamp()});
    if(paidNow>0){const receiptRef=doc(collection(db,"receipts"));tx.set(receiptRef,{customerId:customer.id,firm:customer.firm,amount:Number(paidNow.toFixed(2)),receiptDate:$("invoiceDate").value,mode:"Received with invoice",note:"Against "+invoiceNo,invoiceId:invoiceRef.id,createdAt:serverTimestamp()});}
   });
   $("invoiceForm").reset();$("invoiceItems").innerHTML="";$("invoiceDate").value=new Date().toISOString().slice(0,10);$("invoicePaid").value="0";$("invoiceTotals").textContent="Add an item to calculate invoice totals.";await refreshAll();$("invoiceStatus").textContent="";toast("Invoice "+invoiceNo+" saved; batch stock deducted.");
