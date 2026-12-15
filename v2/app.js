@@ -52,7 +52,9 @@ $("newProduct").addEventListener("click",()=>{$("productForm").reset();$("produc
 $("cancelProduct").addEventListener("click",()=>$("productForm").classList.add("hidden"));
 $("productsBody").addEventListener("click",e=>{const id=e.target.dataset.editProduct;if(!id)return;const p=state.products.find(x=>x.id===id);if(!p)return;$("productId").value=id;$("productName").value=p.name||"";$("productPack").value=p.pack||"";$("productHsn").value=p.hsn||"30049099";$("productGst").value=String(p.gstRate||5);$("productMrp").value=p.mrp||0;$("productPts").value=p.pts||0;$("productMin").value=p.minSell||0;$("productCost").value="";$("productCost").placeholder="Re-enter cost to update";$("productForm").classList.remove("hidden");});
 $("productForm").addEventListener("submit",async e=>{e.preventDefault();try{
- const id=$("productId").value||doc(collection(db,"products")).id;
+ const existingId=$("productId").value;
+ if(!existingId && $("productCost").value==="") throw new Error("Enter the initial purchase cost for this product.");
+ const id=existingId||doc(collection(db,"products")).id;
  const previous=state.products.find(p=>p.id===id)||{};
  const data={name:$("productName").value.trim(),pack:$("productPack").value.trim(),hsn:$("productHsn").value.trim(),gstRate:Number($("productGst").value),mrp:Number($("productMrp").value),pts:Number($("productPts").value),minSell:Number($("productMin").value),stockQty:Number(previous.stockQty||0),updatedAt:serverTimestamp()};
  if(!data.name||!data.pack||![data.mrp,data.pts,data.minSell].every(Number.isFinite)||[data.mrp,data.pts,data.minSell].some(v=>v<0))throw new Error("Check product details and prices.");
