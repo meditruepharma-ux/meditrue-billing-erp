@@ -172,8 +172,19 @@ $("invoiceForm").addEventListener("submit",async e=>{
   if(calc.lines.some(x=>!Number.isInteger(x.qty)||x.qty<1||!Number.isInteger(x.freeQty)||x.freeQty<0||!Number.isFinite(x.rate)||x.rate<0||!Number.isFinite(x.discPct)||x.discPct<0||x.discPct>100))throw new Error("Check item quantities, rates and discounts.");
   if(!Number.isFinite(paidNow)||paidNow<0||paidNow>calc.total+0.01)throw new Error("Amount received must be between zero and invoice total.");
   const invoiceRef=doc(collection(db,"invoices"));
-  const invoiceNo="MT-"+$("invoiceDate").value.replaceAll("-","")+"-"+invoiceRef.id.slice(0,6).toUpperCase();
+  const invoiceDate=$("invoiceDate").value;
+  const dateParts=invoiceDate.split("-").map(Number);
+  if(dateParts.length!==3||!dateParts.every(Number.isInteger))throw new Error("Enter a valid invoice date.");
+  const [invoiceYear,invoiceMonth]=dateParts;
+  const financialYear=invoiceMonth>=4?invoiceYear+"-"+String(invoiceYear+1).slice(-2):(invoiceYear-1)+"-"+String(invoiceYear).slice(-2);
+  const sequenceRef=doc(db,"settings","invoice_sequence");
+  let invoiceNo="";
   await runTransaction(db,async tx=>{
+   const sequenceSnap=await tx.get(sequenceRef);
+   const storedSequence=sequenceSnap.exists()?sequenceSnap.data():{};
+   const nextNumber=storedSequence.financialYear===financialYear?Number(storedSequence.nextNumber||1):1;
+   if(!Number.isInteger(nextNumber)||nextNumber<1)throw new Error("Invoice sequence is invalid. Ask the administrator to review settings.");
+   invoiceNo="MT/"+financialYear+"/"+String(nextNumber).padStart(4,"0");
    const prepared=[];
    for(const line of calc.lines){
     const productRef=doc(db,"products",line.productId);
@@ -190,6 +201,7 @@ $("invoiceForm").addEventListener("submit",async e=>{
     if(summaryStock<needed)throw new Error("Product stock summary is lower than batch stock needed for "+line.name+". Reconcile opening stock before billing.");
     prepared.push({line,productRef,productSnap,batches});
    }
+   tx.set(sequenceRef,{financialYear,nextNumber:nextNumber+1,updatedAt:serverTimestamp()},{merge:true});
    for(const item of prepared){
     let remaining=item.line.qty+item.line.freeQty,allocations=[];
     for(const b of item.batches){if(!remaining)break;const take=Math.min(remaining,Number(b.availableQty));if(take>0){allocations.push({batchId:b.id,batchNo:b.batchNo,expiry:b.expiry,quantity:take,rate:b.rate});tx.update(b.ref,{availableQty:Number(b.availableQty)-take,updatedAt:serverTimestamp()});remaining-=take;}}
