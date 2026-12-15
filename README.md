@@ -27,12 +27,12 @@
 ## Current modules
 - Email/password administrator sign-in and active-role check.
 - Product and customer masters.
-- Batch-wise purchase inward and batch stock view.
+- Batch-wise purchase inward (stock increments use a Firestore transaction) and batch stock view.
 - FEFO sales allocation and atomic stock deduction.
-- Sales invoices with tax calculation and gross-profit capture.
+- Sales invoices with financial-year sequence numbering, tax calculation and batch-cost gross-profit capture.
 - Receipt entry with FIFO allocation for newly entered manual receipts.
 - Party outstanding and basic monthly/product reports.
-- Invoice print preview, visibly marked **NOT A VALID TAX INVOICE** until seller details and legal requirements are configured.
+- Seller business-profile settings and invoice print preview, visibly marked **NOT A VALID TAX INVOICE** until statutory review is complete.
 
 ## Not yet production-ready
 Opening stock migration/reconciliation; complete invoice/PDF and statutory fields; returns and credit notes; supplier ledger; full GST reports/exports; requested Meditrue detailed sales and trend reports; expense reporting; audit/reversal workflows; backup/restore validation; full staging end-to-end testing; and accountant review remain outstanding. Public order intake is intentionally disabled by the proposed security rules.
