@@ -53,7 +53,10 @@ A separate mobile-first prototype is available under `v2/`:
 - Purchase inward that creates a separate batch, purchase record and stock-ledger entry in one batch write.
 - Sales invoice workflow with atomic transaction, earliest-expiry-first batch allocation, stock deduction, tax split and batch-cost gross-profit capture.
 - Receipts and a party outstanding view.
-- Escaped rendering for user-entered values.\n- Product editing no longer requires re-entering an unchanged private cost.\n- Expired/invalid-expiry batches are blocked from inward and excluded from sales allocation.\n- Added GitHub Actions checks for JavaScript syntax and Firestore rules emulator tests.
+- Escaped rendering for user-entered values.
+- Product editing no longer requires re-entering an unchanged private cost.
+- Expired/invalid-expiry batches are blocked from inward and excluded from sales allocation.
+- Added GitHub Actions checks for JavaScript syntax and Firestore rules emulator tests.
 
 ## Remaining before any real use
 - No Firebase rules have been deployed and no admin role has been provisioned.
@@ -65,7 +68,8 @@ A separate mobile-first prototype is available under `v2/`:
 - Need create the first admin Auth user and provision its role through a trusted owner process before login can work.
 - Keep this as a test-only beta until all checks pass.
 
-\n## Release decision — 15 December 2026
+
+## Release decision — 15 December 2026
 **NO-GO for live launch.** The automated checks have been added but have not yet reported a successful run. The beta has not been run end-to-end against a staging Firebase project. Do not deploy these rules or enter real transactions yet.
 
 ### Mandatory launch blockers
